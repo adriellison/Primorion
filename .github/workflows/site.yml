@@ -22,5 +22,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      - name: Cancela o envio que ficou preso
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/deployments/e322646888cc915b3d4d13cc62289af8a3bf8a15/cancel" || true
       - id: site
         uses: actions/deploy-pages@v5
