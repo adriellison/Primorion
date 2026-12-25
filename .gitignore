@@ -1,0 +1,36 @@
+# Dependências e build
+node_modules
+dist/
+coverage/
+*.tsbuildinfo
+
+# Configuração local e segredos
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# Estado e artefatos locais
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
+logs/
+.artifacts/
+.runtime/
+.worktrees/
+*.log
+
+# Montado por npm run montar:programa
+/programa/recursos/
+/programa/gen/
+/programa/target/
+# A parte pública confere as atualizações e vai dentro do programa. A privada nunca fica aqui.
+!/programa/chave-publica.pem

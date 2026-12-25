@@ -1,0 +1,20 @@
+:root { color-scheme: light; --fundo: #f8fafc; --tinta: #0f172a; --suave: #475569; --marca: #2563eb; --simbolo: #2563eb; }
+:root[data-theme="escuro"] { color-scheme: dark; --fundo: #1e1f22; --tinta: #e6e8ea; --suave: #a9adb3; --simbolo: #fff; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--fundo); color: var(--tinta); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { text-align: center; max-width: 460px; padding: 32px; }
+.marca { display: block; width: 84px; height: 84px; margin: 0 auto 18px; color: var(--simbolo); }
+h1 { font-size: 20px; margin: 0; }
+p { color: var(--suave); margin: 8px 0 0; overflow-wrap: anywhere; }
+.barra { height: 4px; width: 220px; margin: 24px auto 0; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--marca) 22%, transparent); }
+/* It always moves forward and never stops: going back and forth looked stuck. */
+.barra::after { content: ""; display: block; height: 100%; width: 45%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--marca)); animation: ir 1.4s cubic-bezier(.45, .05, .35, 1) infinite; }
+@keyframes ir { from { transform: translateX(-100%); } to { transform: translateX(225%); } }
+.barra.medida::after { width: var(--feito, 2%); background: var(--marca); animation: none; transition: width .5s linear; }
+body.desligando .marca { animation: apagar 2.4s ease-in-out infinite alternate; }
+@keyframes apagar { to { opacity: .45; transform: scale(.94); } }
+nav { margin-top: 24px; display: flex; gap: 12px; justify-content: center; }
+nav[hidden], nav a[hidden], .barra[hidden] { display: none; }
+nav a { padding: 9px 16px; border-radius: 8px; color: var(--tinta); text-decoration: none; font-weight: 600; }
+nav a.principal { background: var(--marca); color: #fff; }
+nav a:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; } .barra:not(.medida)::after { width: 100%; background: var(--marca); opacity: .6; } }

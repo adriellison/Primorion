@@ -1,0 +1,31 @@
+{
+  "name": "primorion",
+  "version": "0.30.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "preparar": "node scripts/preparar.mjs",
+    "start": "node src/api/server.ts",
+    "verificar": "node scripts/verificar.ts",
+    "verificar:codex": "node scripts/verificar-codex.ts",
+    "verificar:gemini": "node scripts/verificar-gemini.ts",
+    "verificar:opencode": "node scripts/verificar-opencode.ts",
+    "verificar:figcraft": "node scripts/verificar-figcraft.ts",
+    "criar:chave": "node scripts/criar-chave.mjs",
+    "publicar": "node scripts/publicar.mjs",
+    "montar:programa": "node scripts/montar-programa.mjs",
+    "testar": "node scripts/testar.mjs",
+    "testar:telas": "playwright test"
+  },
+  "dependencies": {
+    "@langchain/core": "1.5.6",
+    "@langchain/langgraph": "1.8.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
