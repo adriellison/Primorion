@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marca/logo-branca.svg"><img src="marca/logo-azul.svg" width="340" alt="Primorion"></picture></p>
 <p align="center">Dirija as IAs que você já tem. Nada muda no seu projeto sem você aprovar.</p>
 
-<p align="center"><a href="https://github.com/adriellison/primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://adriellison.github.io/Primorion/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
+<p align="center"><a href="https://github.com/adriellison/primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://primorion-org.github.io/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
 
 ![Tela Início do Primorion](site/img/inicio.webp)
 
