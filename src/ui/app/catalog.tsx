@@ -2,6 +2,7 @@ import { AIS } from "../../catalog/ais.ts";
 import { AGENT_MODELS } from "../../catalog/templates.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Agent, type Kind, type Mcp, type Revision, type Skill, type FoundMcp } from "./api.ts";
+import { ExportButton, FromFile } from "./nova/installer.tsx";
 import { Area, Avatar, Badge, Card, Checks, dateTime, Dialog, Empty, Head, Input, isLive, Markdown, POLICY, PROVIDER, Select, StateBadge, useApp } from "./ui.tsx";
 
 /** Draft of one catalog item. Saving creates a version; runs in progress keep theirs. */
@@ -55,7 +56,7 @@ function Search<T extends { id: string }>({ title, items, name, sub, route, sele
 }
 
 /** What people read: the title written in the skill, not its file name. */
-const skillTitle = (skill: Skill) => /^#\s+(.+)$/m.exec(skill.files.find(f => f.path === "SKILL.md")?.content ?? "")?.[1]!.trim() || skill.name;
+export const skillTitle = (skill: Skill) => /^#\s+(.+)$/m.exec(skill.files.find(f => f.path === "SKILL.md")?.content ?? "")?.[1]!.trim() || skill.name;
 const NEW_AGENT: Agent = { name: "", role: "", instructions: "", skills: [], mcps: [], bindings: [{ provider: "claude-code", model: "" }], permissions: { read: "allow", write: "deny", network: "approval" } };
 export function Agents({ id }: { id?: string }) {
   const { state, go } = useApp();
@@ -65,11 +66,11 @@ export function Agents({ id }: { id?: string }) {
   const swap = (i: number, patch: Partial<(typeof bindings)[number]>) => set({ bindings: bindings.map((b, n) => n === i ? { ...b, ...patch } : b) });
   const policies = Object.entries(POLICY).map(([k, v]) => [k as "allow", v[0]] as const);
   return <>
-    <Head title="Agentes" sub="Cada agente é um papel no trabalho: quem planeja, quem escreve, quem revisa. Aqui você diz qual IA faz cada papel e como."><button className="primary" onClick={() => go("agentes/novo")}>+ Novo agente</button></Head>
+    <Head title="Agentes" sub="Cada agente é um papel no trabalho: quem planeja, quem escreve, quem revisa. Aqui você diz qual IA faz cada papel e como."><FromFile label="Importar" /><button className="primary" onClick={() => go("agentes/novo")}>+ Novo agente</button></Head>
     <div className="grid side-main">
       <Search title="Agentes configurados" items={state.agents} route="agentes" selected={current?.id} placeholder="Nome, papel ou IA" name={a => a.body.name} sub={a => a.body.bindings.map(b => PROVIDER[b.provider]).join(" → ")}
         extra={a => { const run = live(a.id); return run ? <StateBadge of={run.state} /> : <Badge tone="ok">Disponível</Badge>; }} />
-      {!creating && !current ? <Card><Empty title="Agente não encontrado" /></Card> : <Card title={<span className="who"><Avatar name={draft.name || "?"} />{creating ? "Novo agente" : draft.name}</span>} action={current && <span className="row"><Badge>Versão {current.version} deste agente</Badge><History route="agents" id={current.id} /></span>}>
+      {!creating && !current ? <Card><Empty title="Agente não encontrado" /></Card> : <Card title={<span className="who"><Avatar name={draft.name || "?"} />{creating ? "Novo agente" : draft.name}</span>} action={current && <span className="row"><Badge>Versão {current.version} deste agente</Badge><History route="agents" id={current.id} /><ExportButton kind="agent" id={current.id} name={current.body.name} /></span>}>
         <p className="muted">O que você salvar vale para as próximas execuções.</p>
         {creating && <div className="row"><small>Começar de um modelo:</small>{AGENT_MODELS.map(([label, model]) => <button key={label} className="secondary" onClick={() => set(model)}>{label}</button>)}</div>}
         <div className="form2"><Input label="Nome" value={draft.name} onChange={name => set({ name })} max={80} /><Input label="Papel" value={draft.role} onChange={role => set({ role })} max={80} />
@@ -114,7 +115,7 @@ export function Skills({ id }: { id?: string }) {
         <Card title="Arquivos da skill"><nav className="picker files" aria-label="Arquivos">{draft.files.map(f => <button key={f.path} aria-current={f === open} onClick={() => setFile(f.path)}><b>{f.path}</b>{f.content !== before(f.path) && <small className="t-warn">● modificado</small>}</button>)}</nav>
           {adding === null ? <button className="link" onClick={() => setAdding("")}>+ Arquivo</button> : <form className="with-action" onSubmit={e => { e.preventDefault(); const path = adding.trim(); if (path && !draft.files.some(f => f.path === path)) { set({ files: [...draft.files, { path, content: "" }] }); setFile(path); } setAdding(null); }}>
             <Input label="Nome do arquivo" value={adding} onChange={setAdding} max={120} placeholder="templates/report.md" /><button className="secondary">Criar</button></form>}</Card></div>
-      {!creating && !current ? <Card><Empty title="Skill não encontrada" /></Card> : <Card title={open.path} action={<span className="row">{open.path !== "SKILL.md" && <button className="link t-bad" onClick={() => { set({ files: draft.files.filter(f => f !== open) }); setFile("SKILL.md"); }}>Remover arquivo</button>}{current && <History route="skills" id={current.id} />}</span>}>
+      {!creating && !current ? <Card><Empty title="Skill não encontrada" /></Card> : <Card title={open.path} action={<span className="row">{open.path !== "SKILL.md" && <button className="link t-bad" onClick={() => { set({ files: draft.files.filter(f => f !== open) }); setFile("SKILL.md"); }}>Remover arquivo</button>}{current && <><History route="skills" id={current.id} /><ExportButton kind="skill" id={current.id} name={skillTitle(current.body)} /></>}</span>}>
         <div className="form2"><Input label="Nome" value={draft.name} onChange={name => set({ name })} max={80} /><Input label="Para que serve, em uma frase" value={draft.description} onChange={description => set({ description })} max={300} /></div>
         <div className="editor"><label><span>Markdown</span><textarea spellCheck={false} value={open.content} maxLength={100000} onChange={e => write(e.target.value)} /></label><div><span>Pré-visualização</span><div className="preview"><Markdown text={open.content} /></div></div></div>
         <SaveBar dirty={dirty} valid={!!draft.name.trim() && !!draft.files.find(f => f.path === "SKILL.md")?.content.trim()} onSave={() => void save()} onDiscard={discard}><button className="link" disabled={!changed.length && !removed.length} onClick={() => setDiff(true)}>Ver diff</button></SaveBar>

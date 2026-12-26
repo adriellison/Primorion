@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { api, type WorkflowProblem } from "./api.ts";
 import { useDraft } from "./catalog.tsx";
+import { ExportButton, FromFile } from "./nova/installer.tsx";
 import { canSwitchOff, DEFAULT_WORKFLOW, type EdgeCondition, type NodeKind, type WorkflowNode } from "../../workflows/definition.ts";
 import { Badge, Card, Empty, Head, Input, Select, useApp } from "./ui.tsx";
 
@@ -124,7 +125,7 @@ export function Workflows({ id }: { id?: string }) {
   const targets = (from: string) => [["", "Sem saída"] as const, ...draft.nodes.filter(n => n.id !== from).map(n => [n.id, n.name] as const)];
   return <>
     <Head title="Fluxos" sub="Os componentes de uma execução, na ordem: quem faz o quê e para onde vai se passar ou falhar. Cada projeto escolhe o seu em Configurar.">
-      <button className="ghost" disabled={!dirty} onClick={discard}>Descartar</button><button className="secondary" onClick={() => go("workflows/novo")}>+ Novo</button>
+      <button className="ghost" disabled={!dirty} onClick={discard}>Descartar</button><FromFile label="Importar" />{current && !creating && !dirty && <ExportButton className="secondary" kind="workflow" id={current.id} name={current.body.name} />}<button className="secondary" onClick={() => go("workflows/novo")}>+ Novo</button>
       <button className="primary" disabled={busy || !problems || problems.length > 0 || (!dirty && !creating)} onClick={() => void save()}>Salvar versão</button></Head>
     {state.workflows.length > 1 && <nav className="pills" aria-label="Fluxos">{state.workflows.map(w => <button key={w.id} aria-current={w.id === current?.id} onClick={() => go(`workflows/${w.id}`)}>{w.body.name}</button>)}</nav>}
     <div className="grid main-side flow">

@@ -4,6 +4,7 @@ import { api, type Incident } from "./api.ts";
 import { Area, Badge, Card, clockTime, dateTime, Dialog, Empty, Fold, Head, Input, plural, projectName, ReasonDialog, Select, SEVERITY, Stat, StateBadge, useApp, Markdown, isLive, type Tone } from "./ui.tsx";
 import { Progress } from "./nova/motion.tsx";
 import { MotionSettings, SeasonSettings } from "./nova/dress.tsx";
+import { ColourSettings } from "./nova/themes.tsx";
 import { inWindow } from "./nova/titlebar.tsx";
 import { FolderPicker } from "./projects.tsx";
 import { PacePicker } from "./runs.tsx";
@@ -117,6 +118,8 @@ export function Command({ text }: { text: string }) {
 }
 
 const HELP: readonly (readonly [string, string])[] = [
+  ["Como envio um tema, agente, skill ou fluxo para outra pessoa?", "Em Loja, Meus itens, clique em “Exportar”. O arquivo leva tudo de que o item precisa e deixa de fora senhas, contas e o nome do seu usuário. Quem recebe abre com dois cliques, ou solta o arquivo na janela do Primorion."],
+  ["É seguro instalar um arquivo que me mandaram?", "Nada roda só por ser instalado, e um agente que vem de fora chega sem acesso à internet. Mas a IA segue as instruções dele: leia o texto inteiro no instalador e só aceite de quem você confia."],
   ["Como começo?", "Em Projetos, clique em “+ Novo projeto” e escolha a pasta. Confira a equipe, clique em “Executar projeto” e escolha onde ela deve parar."],
   ["O Primorion altera meus arquivos?", "A simulação não altera nada. Na execução real, os agentes trabalham em uma cópia separada. Seus arquivos só mudam quando você traz o resultado aprovado."],
   ["Como aproveito o resultado?", "Confira as alterações e aprove. Em uma pasta sem Git, clique em “Aplicar na pasta” na execução. Em um repositório, rode git merge com o nome da branch que aparece nela."],
@@ -228,9 +231,9 @@ export function Settings() {
     <Fold id="conf-execucoes" title="Execuções novas" note="Com que escolha uma execução começa. Em cada uma dá para trocar, mesmo com ela andando.">
       <PacePicker value={(saved.pace ?? "decisao") as "decisao"} onChange={pace => choose({ pace }, "Escolha salva.")} />
       <div className="with-action"><Input label="Pasta onde ficam os seus projetos" hint="Ao cadastrar um projeto, a escolha de pasta começa daqui." value={folder} onChange={setFolder} max={500} placeholder="C:\Repos" /><span className="row">{dirty && <button className="primary" disabled={busy} onClick={() => keepFolder(folder)}>Salvar pasta</button>}<button className="secondary" onClick={() => setPicking(true)}>Procurar</button></span></div></Fold>
-    <Fold id="conf-aparencia" title="Cores e espaço" note="Só muda como as telas aparecem para você.">
-      <div className="form2"><Select label="Tema" value={saved.theme as "light"} onChange={theme => choose({ theme }, "Tema trocado.")} options={[["system" as "light", "Igual ao do computador"], ["light", "Claro"], ["dark" as "light", "Escuro"]]} /><Select label="Espaço entre as coisas" value={saved.density as "comfortable"} onChange={density => choose({ density }, "Espaço trocado.")} options={[["comfortable", "Confortável, com mais respiro"], ["compact" as "comfortable", "Compacto, cabe mais na tela"]]} /></div></Fold>
-    <SeasonSettings /><MotionSettings />
+    <Fold id="conf-aparencia" title="Claro, escuro e espaço" note="Só muda como as telas aparecem para você.">
+      <div className="form2"><Select label="Claro ou escuro" value={saved.theme as "light"} onChange={theme => choose({ theme }, "Escolha salva.")} options={[["system" as "light", "Igual ao do computador"], ["light", "Claro"], ["dark" as "light", "Escuro"]]} /><Select label="Espaço entre as coisas" value={saved.density as "comfortable"} onChange={density => choose({ density }, "Espaço trocado.")} options={[["comfortable", "Confortável, com mais respiro"], ["compact" as "comfortable", "Compacto, cabe mais na tela"]]} /></div></Fold>
+    <ColourSettings /><SeasonSettings /><MotionSettings />
     <Fold id="conf-backup" title="Backup" note="Um arquivo pequeno com as suas configurações, agentes, skills, MCPs, fluxos e a lista de projetos.">
       <p className="muted">Não leva as execuções nem os arquivos dos projetos. Chaves em formatos conhecidos são retiradas, mas uma senha comum escrita em uma descrição ou skill iria junto. Os caminhos das suas pastas vão junto: guarde o arquivo em um lugar seu.</p>
       <div className="row"><button className="primary" disabled={busy} onClick={() => void download()}>Criar backup</button><button className="secondary" disabled={busy || dirty} onClick={() => picker.current?.click()}>Restaurar de um arquivo</button>

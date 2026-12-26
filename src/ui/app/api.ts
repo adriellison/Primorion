@@ -28,7 +28,7 @@ export type RunDetail = Readonly<{
 }>;
 export type Ai = Readonly<{ id: ProviderName; ready: boolean; reason: string; approved: boolean }>;
 export type State = Readonly<{
-  now: number; problems?: readonly string[]; version?: string; /** Opened by the desktop program. */ program?: boolean; update?: Update; real: Availability & Readonly<{ claude?: Availability; codex: Availability; ais: readonly Ai[] }>; scenarios: Record<Scenario, string>; settings: Record<string, string>; projects: readonly Project[]; modules: readonly Module[];
+  now: number; problems?: readonly string[]; version?: string; /** Opened by the desktop program. */ program?: boolean; /** Changes when a file of an item was opened with two clicks. */ incoming?: number; update?: Update; real: Availability & Readonly<{ claude?: Availability; codex: Availability; ais: readonly Ai[] }>; scenarios: Record<Scenario, string>; settings: Record<string, string>; projects: readonly Project[]; modules: readonly Module[];
   agents: readonly Revision<"agent">[]; skills: readonly Revision<"skill">[]; mcps: readonly Revision<"mcp">[]; workflows: readonly Revision<"workflow">[];
   history?: Readonly<{ runs: number; tokens: number; ms: number; costUsd: number }> | null; runs: readonly RunSummary[]; incidents: readonly Incident[]; events: readonly RunEvent[];
 }>;

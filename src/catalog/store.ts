@@ -1,12 +1,15 @@
 /** What comes with the Store. Free, written by the Primorion, and nothing runs by being installed: it is text that an agent follows. */
 import { slugify } from "./parts.ts";
+import { FLOWS } from "./flows.ts";
 import type { Agent, Skill } from "./registry.ts";
+import { THEMES, type ColourTheme } from "./themes.ts";
+import type { Workflow } from "../workflows/definition.ts";
 import { AGENT_MODELS, SKILL_MODELS } from "./templates.ts";
 
 /** What a person looks for, whatever the kind of the item. */
-export const AREAS = { design: "Telas e uso", testes: "Testes", seguranca: "Segurança", banco: "Banco de dados", desempenho: "Desempenho", documentacao: "Documentação", publicar: "Publicação" } as const;
-type Common = Readonly<{ id: string; area: keyof typeof AREAS; title: string; summary: string; icon: "shield" | "rocket" | "pen" | "eye" | "motion" | "check" | "data" | "speed" | "book" }>;
-export type StoreItem = Common & (Readonly<{ kind: "agent"; body: Agent }> | Readonly<{ kind: "skill"; body: Skill; suits: readonly string[] }>);
+export const AREAS = { design: "Telas e uso", testes: "Testes", seguranca: "Segurança", banco: "Banco de dados", desempenho: "Desempenho", documentacao: "Documentação", publicar: "Publicação", geral: "Dia a dia", animados: "Temas animados", cores: "Só cores" } as const;
+type Common = Readonly<{ id: string; area: keyof typeof AREAS; title: string; summary: string; icon: "shield" | "rocket" | "pen" | "eye" | "motion" | "check" | "data" | "speed" | "book" | "flow" | "palette" }>;
+export type StoreItem = Common & (Readonly<{ kind: "agent"; body: Agent }> | Readonly<{ kind: "skill"; body: Skill; suits: readonly string[] }> | Readonly<{ kind: "workflow"; body: Workflow }> | Readonly<{ kind: "theme"; body: ColourTheme }>);
 
 const reviewer = (name: string, role: string, skills: string[], instructions: string): Agent => ({
   name, role, skills, mcps: [], bindings: [{ provider: "claude-code", model: "" }, { provider: "codex", model: "" }], permissions: { read: "allow", write: "deny", network: "deny" }, instructions,
@@ -113,7 +116,11 @@ Relate só diferenças reais: comando que não existe mais, configuração nova 
   { id: "testes-que-pegam-erro", kind: "skill", area: "testes", icon: "check", title: "Testes que pegam erro", summary: "Testes que falham quando o programa quebra, e não só para aumentar a conta.", suits: ["Engenharia", "Qualidade"], body: TESTS },
   { id: "documentar-projeto", kind: "skill", area: "documentacao", icon: "book", title: "Documentar um projeto", summary: "README e documentos escritos a partir do que o código faz de verdade.", suits: ["Engenharia", "Revisão"], body: DOCS },
   { id: "banco-sem-susto", kind: "skill", area: "banco", icon: "data", title: "Banco sem susto", summary: "Mudanças no banco de dados sem perder nem expor informação.", suits: ["Engenharia", "Revisão"], body: QUERIES },
+  ...([["ajuste-rapido", "geral", "speed"], ["corrigir-um-erro", "geral", "check"], ["com-seguranca", "seguranca", "shield"], ["mexer-no-banco", "banco", "data"], ["antes-de-publicar", "publicar", "rocket"]] as const).map(([id, area, icon]): StoreItem => ({ id, kind: "workflow", area, icon, title: FLOWS[id].name, summary: FLOWS[id].description, body: FLOWS[id] })),
+  ...(Object.keys(THEMES) as (keyof typeof THEMES)[]).map((id): StoreItem => ({ id: `tema-${id}`, kind: "theme", area: "wear" in THEMES[id] ? "animados" : "cores", icon: "palette", title: THEMES[id].name, summary: THEMES[id].about, body: THEMES[id] })),
 ];
 /** An item is recognised by its name, so what the operator already had, or renamed nothing in, counts as installed. */
 export const installed = <T extends Readonly<{ id: string; body: Readonly<{ name: string }> }>>(item: StoreItem, has: readonly T[]) => has.find(x => slugify(x.body.name) === slugify(item.body.name));
-export const needs = (item: StoreItem): readonly StoreItem[] => item.kind === "agent" ? item.body.skills.flatMap(id => STORE.filter(s => s.kind === "skill" && s.id === id)) : [];
+/** What comes together: the skills of an agent and the agents of a flow. */
+export const needs = (item: StoreItem): readonly StoreItem[] => item.kind === "agent" ? item.body.skills.flatMap(id => STORE.filter(s => s.kind === "skill" && s.id === id))
+  : item.kind === "workflow" ? [...new Set(item.body.nodes.map(n => n.agentId))].flatMap(id => STORE.filter(s => s.kind === "agent" && s.id === id)) : [];

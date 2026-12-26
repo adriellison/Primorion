@@ -4,6 +4,8 @@
  * revisions they started with. Configuration never grants execution.
  */
 import { choosePiece, SHOWS } from "./seasons.ts";
+import { isColour, PARTS, themesOf, type Colours, type ColourTheme, type SavedTheme } from "./themes.ts";
+import { parseWear } from "./wear.ts";
 import { DESIGN_AGENT, SKILL_MODELS } from "./templates.ts";
 import { installed, needs, STORE } from "./store.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -104,7 +106,7 @@ export { slugify };
 const integer = (value: unknown, label: string, min: number, max: number): number =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= max ? value as number : invalid(`${label} deve ficar entre ${min} e ${max}.`);
 
-const PARSERS: { [K in Kind]: (input: unknown) => Bodies[K] } = {
+export const PARSERS: { [K in Kind]: (input: unknown) => Bodies[K] } = {
   agent(input) {
     const v = record(input, "Agente");
     const p = record(v.permissions, "Permissões");
@@ -179,6 +181,12 @@ const PARSERS: { [K in Kind]: (input: unknown) => Bodies[K] } = {
   },
 };
 
+const colours = (value: unknown, side: string): Colours => { const v = record(value, side); return Object.fromEntries(Object.entries(PARTS).map(([key, label]) => [key, isColour(v[key]) ? (v[key] as string).toLowerCase() : invalid(`${side}: a cor “${label}” não é válida.`)])) as Colours; };
+export function parseTheme(input: unknown): ColourTheme {
+  const v = record(input, "Tema"), wear = parseWear(v.wear);
+  return { name: text(v.name, "Nome", 60), about: text(v.about, "Descrição", 200, true), light: colours(v.light, "Claro"), dark: colours(v.dark, "Escuro"), ...(Object.keys(wear).length ? { wear } : {}) };
+}
+const MAX_THEMES = 60;
 const REGRESSION = "Depois de corrigir um erro, testa de novo o que já funcionava, para garantir que nada quebrou.";
 const SCOPE = "Faz o agente ler as regras do projeto e mexer só nos arquivos da tarefa.";
 const SCOPE_TITLE = "Mexer só no combinado";
@@ -187,10 +195,12 @@ export class Catalog {
   private readonly clock: () => number;
   constructor(db: DatabaseSync, clock: () => number) { this.db = db; this.clock = clock; }
 
+  /** What is in use. What the person removed stays kept, because executions point to it, but it leaves every screen. */
   list<K extends Kind>(kind: K): Revision<K>[] {
+    const gone = this.gone();
     return this.db.prepare(`SELECT * FROM revisions r WHERE kind=? AND version=
       (SELECT max(version) FROM revisions WHERE kind=r.kind AND id=r.id) ORDER BY created_at, rowid`).all(kind)
-      .map(row => this.revision<K>(row));
+      .map(row => this.revision<K>(row)).filter(r => !gone.has(`${kind}/${r.id}`));
   }
   history<K extends Kind>(kind: K, id: string): Revision<K>[] {
     return this.db.prepare("SELECT * FROM revisions WHERE kind=? AND id=? ORDER BY version DESC").all(kind, id)
@@ -244,8 +254,43 @@ export class Catalog {
       this.db.prepare("INSERT INTO revisions VALUES (?,?,?,?,?,?)").run(
         kind, target, expectedVersion + 1, serialized, createHash("sha256").update(serialized).digest("hex"), this.clock(),
       );
+      if (this.gone().has(`${kind}/${target}`)) this.keep("gone", [...this.gone()].filter(g => g !== `${kind}/${target}`));
       return this.get(kind, target);
     });
+  }
+
+  private keep(key: string, values: readonly string[]): void { this.db.prepare("INSERT INTO settings VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value=excluded.value").run(key, values.join(",")); }
+  private gone(): ReadonlySet<string> { return new Set(String(this.db.prepare("SELECT value FROM settings WHERE key='gone'").get()?.value ?? "").split(",").filter(Boolean)); }
+  /** Takes an item out of use. Refused while something depends on it, saying what. Installing it again, or restoring a backup, brings it back. */
+  remove(kind: "agent" | "skill" | "workflow", id: string): void {
+    const item = this.list(kind).find(i => i.id === id) ?? (() => { throw new CatalogError("not-found", "Item não encontrado."); })();
+    const users = kind === "skill" ? this.list("agent").filter(a => a.body.skills.includes(id)).map(a => `o agente “${a.body.name}”`)
+      : kind === "agent" ? [...this.list("workflow").filter(w => w.body.nodes.some(n => n.agentId === id)).map(w => `o fluxo “${w.body.name}”`), ...this.projects().filter(p => p.team.includes(id)).map(p => `a equipe do projeto “${p.name}”`)]
+      : this.projects().filter(p => p.workflowId === id).map(p => `o projeto “${p.name}”`);
+    if (users.length) throw new CatalogError("conflict", `“${item.body.name}” está em uso: ${users.slice(0, 3).join(", ")}${users.length > 3 ? ` e mais ${users.length - 3}` : ""}. Troque lá antes de remover.`);
+    if (kind === "workflow" && this.list("workflow").length === 1) throw new CatalogError("conflict", "Este é o único fluxo. Crie ou instale outro antes de remover.");
+    this.keep("gone", [...this.gone(), `${kind}/${id}`]);
+  }
+  /** Who made the items that came in files, by kind/id. */
+  origins(): Record<string, string> { try { return JSON.parse(this.settings().origins || "{}"); } catch { return {}; } }
+  setOrigin(kind: Kind, id: string, author: string): void { this.write([["origins", JSON.stringify({ ...this.origins(), [`${kind}/${id}`]: author })]]); }
+
+  /** `id` null creates. The name does not repeat, so two themes are never mistaken for one another. */
+  saveTheme(id: string | null, input: unknown, from = ""): SavedTheme {
+    const body = parseTheme(input), all = themesOf(this.settings());
+    noSecrets([body.name, body.about], "O tema");
+    if (id !== null && !all.some(t => t.id === id)) throw new CatalogError("not-found", "Tema não encontrado.");
+    if (all.some(t => t.id !== id && slugify(t.body.name) === slugify(body.name))) throw new CatalogError("conflict", `Já existe um tema chamado “${body.name}”. Escolha outro nome.`);
+    if (id === null && all.length >= MAX_THEMES) throw new CatalogError("conflict", `Você já tem ${MAX_THEMES} temas. Remova um antes de criar outro.`);
+    let fresh = slugify(body.name); for (let n = 2; id === null && all.some(t => t.id === fresh); n++) fresh = `${slugify(body.name)}-${n}`;
+    const saved: SavedTheme = { id: id ?? fresh, from: id === null ? from : all.find(t => t.id === id)!.from.replace(/^loja:.*/, ""), body };
+    this.write([["themes", JSON.stringify(id === null ? [...all, saved] : all.map(t => t.id === id ? saved : t))]]);
+    return saved;
+  }
+  removeTheme(id: string): void {
+    const all = themesOf(this.settings());
+    if (!all.some(t => t.id === id)) throw new CatalogError("not-found", "Tema não encontrado.");
+    this.write([["themes", JSON.stringify(all.filter(t => t.id !== id))], ...(this.settings().colours === id ? [["colours", ""] as [string, string]] : [])]);
   }
 
   projects(): Project[] {
@@ -381,7 +426,7 @@ export class Catalog {
 
   settings(): Record<string, string> {
     const saved = Object.fromEntries(this.db.prepare("SELECT key, value FROM settings").all().map(r => [String(r.key), String(r.value)]));
-    return { projectsRoot: "", theme: "system", density: "comfortable", pace: "decisao", opening: "window", updates: "avisar", off: "", approved: FIRST_APPROVED.join(","), closed: "", paused: "", setup: "", season: "on", motion: "on", titleBar: "primorion", pieces: "", ...saved };
+    return { projectsRoot: "", theme: "system", density: "comfortable", pace: "decisao", opening: "window", updates: "avisar", off: "", approved: FIRST_APPROVED.join(","), closed: "", paused: "", setup: "", season: "on", motion: "on", titleBar: "primorion", pieces: "", colours: "", themes: "[]", author: "", ...saved };
   }
   /** Only what was sent changes, so a tab opened earlier does not bring its old choices back. */
   saveSettings(input: unknown): Record<string, string> {
@@ -397,6 +442,8 @@ export class Catalog {
       const p = record(v.piece, "Componente do tema"), pieces = choosePiece(this.settings(), text(p.theme, "Tema", 40), text(p.id, "Componente", 40, true), choice(p.show, SHOWS, "Como aparece"));
       next.push(["pieces", pieces ?? invalid("Este tema não tem esse componente.")]);
     }
+    if (v.colours !== undefined) { const id = text(v.colours, "Tema", 64, true); next.push(["colours", !id || themesOf(this.settings()).some(t => t.id === id) ? id : invalid("Este tema não está instalado.")]); }
+    if (v.author !== undefined) { const author = text(v.author, "Seu nome", 60, true); noSecrets([author], "O nome"); next.push(["author", author]); }
     if (v.titleBar !== undefined) next.push(["titleBar", choice(v.titleBar, ["primorion", "windows"] as const, "Barra da janela")]);
     if (v.motion !== undefined) next.push(["motion", choice(v.motion, ["system", "on", "off"] as const, "Movimento na tela")]);
     if (v.setup !== undefined) next.push(["setup", choice(v.setup, ["", "ia", "depois", "feita"] as const, "Primeira abertura")]);
@@ -479,7 +526,11 @@ export class Catalog {
     const v = record(input, "Preferências");
     let { projectsRoot } = this.settings();
     try { projectsRoot = v.projectsRoot ? resolveProjectRoot(String(v.projectsRoot)) : projectsRoot; } catch { /* the folder is from another computer */ }
-    this.saveSettings({ theme: v.theme, density: v.density, pace: v.pace, projectsRoot });
+    // The themes of the person come back, and one with the same name as another here stays as it is here.
+    const mine = themesOf(v as Record<string, string>);
+    for (const t of Array.isArray(mine) ? mine.slice(0, MAX_THEMES) : []) try { this.saveTheme(null, t?.body, text(t?.from, "Origem", 80, true)); } catch (e) { if (!(e instanceof CatalogError)) throw e; }
+    const colours = typeof v.colours === "string" && themesOf(this.settings()).some(t => t.id === v.colours) ? v.colours : undefined;
+    this.saveSettings({ theme: v.theme, density: v.density, pace: v.pace, projectsRoot, colours });
     this.setPreference({ off: String(v.off ?? "").split(",").filter(Boolean), closed: String(v.closed ?? "").split(",").filter(Boolean) });
   }
 
@@ -497,14 +548,20 @@ export class Catalog {
    * uses for another skill is left alone too.
    */
   /** Installs an item of the Store with the skills it needs. What is already here stays as it is. */
-  install(id: string): Revision<"agent"> | Revision<"skill"> {
+  install(id: string): Revision<"agent"> | Revision<"skill"> | Revision<"workflow"> | SavedTheme {
     const item = STORE.find(i => i.id === id);
     if (!item) return invalid("Este item não existe na Loja.");
     return transaction(this.db, () => {
-      if (item.kind === "skill") return installed(item, this.list("skill")) ?? this.save("skill", null, 0, item.body);
-      const has = installed(item, this.list("agent"));
+      if (item.kind === "theme") return installed(item, themesOf(this.settings())) ?? this.saveTheme(null, item.body, `loja:${item.id}`);
+      const has = installed(item, this.list(item.kind) as Revision<"agent">[]);
       if (has) return has;
-      return this.save("agent", null, 0, { ...item.body, skills: needs(item).map(s => this.install(s.id).id) });
+      // Removed before: it comes back in its old place, as it is in the Loja today.
+      const place = slugify(item.body.name), old = this.gone().has(`${item.kind}/${place}`) ? this.history(item.kind, place)[0]!.version : 0;
+      const put = <K extends "agent" | "skill" | "workflow">(kind: K, body: Bodies[K]) => this.save(kind, old ? place : null, old, body);
+      if (item.kind === "skill") return put("skill", item.body);
+      const came = new Map(needs(item).map(s => [s.id, this.install(s.id).id]));
+      if (item.kind === "agent") return put("agent", { ...item.body, skills: [...came.values()] });
+      return put("workflow", { ...item.body, nodes: item.body.nodes.map(n => ({ ...n, agentId: came.get(n.agentId ?? "") ?? n.agentId })) });
     });
   }
   private addSkills(): void {

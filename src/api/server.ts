@@ -4,7 +4,7 @@
  * only with the evidence, project consent and decisions required by RunService.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { Catalog, CatalogError, choice, record, text, type Kind } from "../catalog/registry.ts";
 import { listFolders, ProjectPathError, readProjectContext, resolveProjectRoot } from "../context/project-reader.ts";
 import { projectParts } from "../catalog/parts.ts";
+import { exportItem, installItem, MAX_ITEM, readItem, type ItemKind } from "../catalog/items.ts";
 import { ModuleAdvisor } from "../core/runs/module-advisor.ts";
 import { RealExecutor } from "../core/runs/real-executor.ts";
 import { RunService, type Run, type Stage } from "../core/runs/run-service.ts";
@@ -30,7 +31,7 @@ import { discoverMcps } from "../integrations/mcp/discover.ts";
 import { GitError, initializeRepository, inspectRepository } from "../integrations/git/workspace.ts";
 import { Incidents } from "../learning/incidents.ts";
 import { gitSource, Updates, type Source, type UpdateChoice } from "../integrations/updates/updates.ts";
-import { openDatabase } from "../persistence/database.ts";
+import { openDatabase, transaction } from "../persistence/database.ts";
 import { bringFormerData, operationalDatabasePath } from "../persistence/locations.ts";
 
 const MAX_BODY = 4 * 1024 * 1024;
@@ -127,7 +128,7 @@ export async function startServer(options: ServerOptions = {}) {
       const stages = runs.stages();
       const byRun = Map.groupBy(stages, s => s.runId);
       return {
-        version: VERSION, program: !!options.onSettings, update: updates.status(), real: availability(), problems: environment.problems(availability()), now: clock(), scenarios: SCENARIOS, settings: catalog.settings(), projects: catalog.projects(), modules: catalog.modules(),
+        version: VERSION, program: !!options.onSettings, update: updates.status(), real: availability(), problems: environment.problems(availability()), incoming: incoming?.id ?? 0, now: clock(), scenarios: SCENARIOS, settings: catalog.settings(), projects: catalog.projects(), modules: catalog.modules(),
         agents: catalog.list("agent"), skills: catalog.list("skill"), mcps: catalog.list("mcp"), workflows: catalog.list("workflow"),
         history: runs.history(), incidents: incidents.list(), events: runs.events({ latest: 12 }),
         runs: runs.list().map(({ snapshot, ...run }) => ({
@@ -138,6 +139,15 @@ export async function startServer(options: ServerOptions = {}) {
           tests: byRun.get(run.id)?.findLast(s => s.tests)?.tests ?? null,
         })),
       };
+    };
+    /** A file of an item that the person opened with two clicks. The interface takes it once and shows what is inside; nothing is installed here. */
+    let incoming: Readonly<{ id: number; content: string; error: string }> | null = null, arrivals = 0;
+    const receive = (file: string) => {
+      const at = { id: ++arrivals, content: "", error: "" };
+      try {
+        const it = statSync(file);
+        incoming = !it.isFile() || it.size > MAX_ITEM ? { ...at, error: "Este arquivo é grande demais ou não é um item do Primorion." } : { ...at, content: readFileSync(file, "utf8") };
+      } catch { incoming = { ...at, error: "Não consegui abrir o arquivo. Ele pode ter sido movido ou apagado." }; }
     };
     /** `signal` aborts when the page gives up waiting. */
     type Handler = (params: string[], input: () => Promise<unknown>, signal: AbortSignal) => unknown;
@@ -238,6 +248,12 @@ export async function startServer(options: ServerOptions = {}) {
         return catalog.save(kindOf(kind!), v.id === null ? null : text(v.id, "Identificador", 64), v.expectedVersion as number, v.body);
       }],
       ["POST", /^\/api\/store\/([\w-]+)\/install$/, ([id]) => catalog.install(id!)],
+      ["GET", /^\/api\/items\/(theme|agent|skill|workflow)\/([\w-]+)$/, ([kind, id]) => exportItem(catalog, kind as ItemKind, id!, VERSION)],
+      ["POST", /^\/api\/items\/incoming$/, () => { const it = incoming; incoming = null; return { content: it?.content ?? "", error: it?.error ?? "" }; }],
+      ["POST", /^\/api\/items\/read$/, async (_, input) => readItem(catalog, record(await input(), "Arquivo").content)],
+      ["POST", /^\/api\/items\/install$/, async (_, input) => { const v = record(await input(), "Arquivo"); return transaction(db, () => installItem(catalog, v.content, v.how)); }],
+      ["POST", /^\/api\/items\/(theme|agent|skill|workflow)\/([\w-]+)\/remove$/, ([kind, id]) => { if (kind === "theme") catalog.removeTheme(id!); else catalog.remove(kind as "agent", id!); return {}; }],
+      ["POST", /^\/api\/themes$/, async (_, input) => { const v = record(await input(), "Tema"); return catalog.saveTheme(v.id === null || v.id === undefined ? null : text(v.id, "Tema", 64), v.body); }],
       ["POST", /^\/api\/runs$/, async (_, input) => runs.create(await input())],
       ["GET", /^\/api\/runs\/(R-\d+)$/, ([id]) => runDetail(id!)],
       ["GET", /^\/api\/runs\/(R-\d+)\/report$/, ([id]) => ({ markdown: runs.report(id!) })],
@@ -330,7 +346,7 @@ export async function startServer(options: ServerOptions = {}) {
     }).catch(error => { lock.close(); throw error; });
     const address = server.address() as { port: number };
     return {
-      url: `http://127.0.0.1:${address.port}`, token, paused: () => catalog.isPaused(), settings: () => catalog.settings(),
+      url: `http://127.0.0.1:${address.port}`, token, paused: () => catalog.isPaused(), settings: () => catalog.settings(), receive,
       setPaused: async (paused: boolean) => { if (paused !== catalog.isPaused()) await (paused ? pause() : goOn()); },
       /** What the program installs after it ends, when the person is the one closing it. */
       leaving: () => updates.leaving(),
@@ -381,6 +397,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.stdin.on("end", stop).on("error", stop);
       createInterface({ input: process.stdin }).on("line", line => {
         if (line === "desligar") { const file = server.leaving(); if (file) tell({ estado: "atualizar-ao-sair", arquivo: file }); stop(); }
+        else if (line.startsWith("arquivo ")) server.receive(line.slice(8));
         else if (line === "parar" || line === "religar") server.setPaused(line === "parar").catch(error => { console.error(error); });
       });
       look(server.settings());

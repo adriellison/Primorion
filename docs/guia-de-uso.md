@@ -47,13 +47,16 @@ Aprovar não mexe na sua pasta. O resultado entra quando você traz:
 - **Fluxos:** os componentes do trabalho, quem faz cada um e para onde vai se der errado.
 - **Agentes:** os papéis da equipe, como engenharia, qualidade e revisão, e a IA que cada um usa.
 - **Skills:** textos com o jeito certo de fazer algo, que os agentes seguem.
-- **Loja:** agentes e skills prontos, grátis. Você lê o texto inteiro antes de instalar.
+- **Loja:** fluxos, agentes, skills e temas prontos, grátis. Você lê tudo antes de instalar, e desinstala ali mesmo.
+- **Exportar:** em Loja, Meus itens, qualquer item vira um arquivo (`.pfluxo`, `.pagente`, `.pskill` ou `.ptema`). Quem recebe abre com dois cliques.
 
 ![Tela da Loja](imagens/loja.webp)
 
 ## 6. Aparência e temas de época
 
 ![Tela Início com o tema de Natal](imagens/natal.webp)
+
+Em **Loja > Temas > Criar tema**, você escolhe as cores e os enfeites de cada canto, animados ou parados.
 
 Em algumas datas, o Primorion se veste para a ocasião, por cima do seu tema. Em **Configurações > Aparência**, dá para desligar, ou escolher o que aparece e o que se mexe.
 

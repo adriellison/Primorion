@@ -8,7 +8,7 @@ mod componente;
 use std::{
     fs::File,
     io::{BufRead, BufReader, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
@@ -25,6 +25,8 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
 const WINDOW: &str = "principal";
+/// The window with only the installer of an item.
+const BOX: &str = "caixa";
 const TRAY: &str = "bandeja";
 /// Links of the local page. They are caught before any navigation, so nothing is ever requested.
 const ACTIONS: &str = "acao.harness";
@@ -37,6 +39,8 @@ const PATIENCE: Duration = Duration::from_secs(60);
 struct Server {
     child: Option<Child>,
     input: Option<ChildStdin>,
+    /// A file of an item opened with two clicks while the server was still starting.
+    waiting: Option<PathBuf>,
     address: Option<Url>,
     ending: bool,
     stopped: bool,
@@ -61,13 +65,20 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, folder| {
+            // Two clicks on a file bring only the installer. The window of the program stays as it was, open or in the tray.
+            match given(args, folder.as_ref()) {
+                Some(file) => hand_over(app, file),
+                None => open(app),
+            }
+        }))
         .plugin(tauri_plugin_autostart::Builder::new().arg("--discreto").build())
         .plugin(tauri_plugin_opener::init())
         .manage(State::default())
         .setup(|app| {
             let app = app.handle();
             tray(app)?;
+            app.state::<State>().lock().unwrap().waiting = given(std::env::args().collect(), &std::env::current_dir().unwrap_or_default());
             window(app, !quiet() && !in_browser())?;
             start(app);
             Ok(())
@@ -105,6 +116,8 @@ fn window(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .center()
         .decorations(!own_bar())
         .shadow(true)
+        // Files dropped on the window go to the page, which shows the installer.
+        .disable_drag_drop_handler()
         .initialization_script(format!("window.primorionJanela = {{ barra: {} }};", own_bar()))
         .visible(visible)
         .background_color(behind())
@@ -133,6 +146,101 @@ fn window(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         })
         .build()?;
     Ok(())
+}
+
+/// The file of an item in what Windows passed to the program. Anything else that comes there is ignored.
+fn given(args: Vec<String>, folder: &Path) -> Option<PathBuf> {
+    args.into_iter().skip(1).map(|a| folder.join(a)).find(|f| {
+        let kind = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        // The long names are the ones of the files made until 0.32.
+        matches!(kind.strip_prefix("primorion-").or(kind.strip_prefix('p')).unwrap_or(""), "tema" | "agente" | "skill" | "fluxo") && f.is_file()
+    })
+}
+/// Only the path goes to the server. The person sees what is inside and decides there.
+fn hand_over(app: &AppHandle, file: PathBuf) {
+    let path = file.to_string_lossy().into_owned();
+    if path.contains(['\n', '\r']) {
+        return;
+    }
+    let state = app.state::<State>();
+    let mut server = state.lock().unwrap();
+    if server.address.is_none() {
+        server.waiting = Some(file);
+        return;
+    }
+    if let Some(input) = server.input.as_mut() {
+        let _ = input.write_all(format!("arquivo {path}\n").as_bytes());
+        let _ = input.flush();
+    }
+    drop(server);
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(std::time::Duration::from_millis(250));
+        if let Some(window) = app.get_webview_window(BOX) {
+            // Already open: the next file takes the place of the one that is there.
+            let _ = window.eval("dispatchEvent(new Event('primorion-arquivo'))");
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        } else if installer_box(&app).is_err() {
+            later(&app, open);
+        }
+    });
+}
+/// Built outside the main thread: Windows would wait for itself forever.
+fn installer_box(app: &AppHandle) -> tauri::Result<()> {
+    let Some(mut url) = app.state::<State>().lock().unwrap().address.clone() else { return Ok(()) };
+    let (origin, inside) = (url.origin(), app.clone());
+    url.set_fragment(Some("/instalador"));
+    WebviewWindowBuilder::new(app, BOX, WebviewUrl::External(url))
+        .title("Instalador do Primorion")
+        .inner_size(820.0, 640.0)
+        .min_inner_size(560.0, 480.0)
+        .center()
+        .decorations(false)
+        .shadow(true)
+        .visible(false)
+        .background_color(behind())
+        .on_navigation(move |url| url.origin() == origin)
+        .on_new_window(move |url, _| {
+            if url.host_str() == Some(ACTIONS) {
+                boxed(&inside, url.path());
+            }
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    // It appears when the page says that it is drawn. If it never says, it appears anyway, and shows why.
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(4));
+        if let Some(window) = app.get_webview_window(BOX) {
+            let _ = window.show();
+        }
+    });
+    Ok(())
+}
+/// What the installer asks. The way to open is only letters, numbers, traces and bars.
+fn boxed(app: &AppHandle, what: &str) {
+    let Some(window) = app.get_webview_window(BOX) else { return };
+    match what {
+        "/arrastar" => drop(window.start_dragging()),
+        "/caixa-pronta" => {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        "/fechar-caixa" => drop(window.close()),
+        _ => {
+            let Some(way) = what.strip_prefix("/abrir/").filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '/' | '_'))) else { return };
+            let address = app.state::<State>().lock().unwrap().address.clone();
+            if let (true, Some(mut url)) = (in_browser(), address) {
+                url.set_fragment(Some(&format!("/{way}")));
+                return open_outside(app, &url);
+            }
+            if let Some(main) = app.get_webview_window(WINDOW) {
+                let _ = main.eval(format!("location.hash = '#/{way}'"));
+            }
+            show(app);
+        }
+    }
 }
 
 /// What the bar drawn by the Primorion asks. Only the window moves: nothing here reads or changes anything else.
@@ -325,7 +433,15 @@ fn start(app: &AppHandle) {
                 Some("aberto") => {
                     let Some(url) = told["endereco"].as_str().and_then(|a| Url::parse(a).ok()).filter(|u| u.host_str() == Some("127.0.0.1")) else { continue };
                     let version = told["versao"].as_str().unwrap_or("").to_owned();
-                    app.state::<State>().lock().unwrap().address = Some(url.clone());
+                    let waiting = {
+                        let state = app.state::<State>();
+                        let mut server = state.lock().unwrap();
+                        server.address = Some(url.clone());
+                        server.waiting.take()
+                    };
+                    if let Some(file) = waiting {
+                        hand_over(&app, file);
+                    }
                     later(&app, move |app| {
                         hint(app, &format!("Primorion {version}: aberto"));
                         if let Some(window) = app.get_webview_window(WINDOW) {

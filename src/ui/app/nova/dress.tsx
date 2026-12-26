@@ -1,15 +1,32 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactElement } from "react";
 import { COMING, PLACES, SEASONS, noticeOf, seasonOf, showOf, type Season, type Show } from "../../../catalog/seasons.ts";
 import { api, type State } from "../api.ts";
 import { Badge, Fold, useApp } from "../ui.tsx";
-import { LOOKS, type Slot } from "./looks.tsx";
+import { themeInUse } from "../../../catalog/themes.ts";
+import type { Slot, Worn } from "../../../catalog/wear.ts";
+import { LOOKS } from "./looks.tsx";
+import { Piece } from "./wear.tsx";
 import { isStill, windowsStill } from "./still.ts";
 
 export const seasonNow = (state: State | null): Season | null => state && state.settings.season !== "off" ? seasonOf(new Date(state.now)) : null;
-/** What the theme of now puts in a place, ready to draw: null when there is nothing. */
+/** The same component for the same choice: a new one at each answer of the server would start the drawing again. */
+const kept = new Map<string, (p: { still: boolean }) => ReactElement | null>();
+function ownDraw(slot: Slot, worn: Worn) {
+  const key = `${slot} ${JSON.stringify(worn)}`, old = kept.get(key);
+  if (old) return old;
+  const Draw = ({ still }: { still: boolean }) => <Piece slot={slot} worn={worn} still={still} />;
+  kept.set(key, Draw); return Draw;
+}
+/** The edge of the card is drawn by the style: this says which one. */
+export const edgeOf = (it: Readonly<{ piece: string; colour: string }> | null | undefined) => !it ? { className: "", style: {} } : { className: ["cartao", "neve", "serpentina"].includes(it.piece) ? `snow-card e-${it.piece}` : `edged e-${it.piece}`, style: it.colour ? { "--edge-ink": it.colour } as CSSProperties : {} };
+/** What goes in a place, ready to draw: the piece of the time of the year, or the one of the theme in use where that one is hidden. Null when there is nothing. */
 export function dressed(state: State | null) {
-  const season = seasonNow(state);
-  return (slot: Slot) => { if (!season) return null; const [piece, Draw] = LOOKS[season.id]![slot], show = showOf(state!.settings, season.id, piece); return show === "off" ? null : { Draw, still: show === "still" }; };
+  const season = seasonNow(state), own = state ? themeInUse(state.settings)?.body.wear : undefined;
+  return (slot: Slot): Readonly<{ piece: string; colour: string; Draw: (p: { still: boolean }) => ReactElement | null; still: boolean }> | null => {
+    if (season) { const [piece, Draw] = LOOKS[season.id]![slot], show = showOf(state!.settings, season.id, piece); if (show !== "off") return { piece, colour: "", Draw, still: show === "still" }; }
+    const worn = own?.[slot];
+    return worn ? { piece: worn.piece, colour: worn.colour, Draw: ownDraw(slot, worn), still: worn.still } : null;
+  };
 }
 /** The notice of the theme of now, in the corner. Decided once, when the program opens, so turning the themes off does not bring it at once. */
 export function SeasonNotice() {

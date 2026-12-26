@@ -19,6 +19,9 @@ import { SeasonNotice, seasonNow } from "./nova/dress.tsx";
 import { ownBar, TitleBar } from "./nova/titlebar.tsx";
 import { Tools } from "./nova/tools.tsx";
 import { Store } from "./nova/store.tsx";
+import { Alone, ALONE, FileDoor } from "./nova/installer.tsx";
+import { ask } from "./nova/titlebar.tsx";
+import { paintColours } from "./nova/themes.tsx";
 import { seasonOf } from "../../catalog/seasons.ts";
 import { STORE } from "../../catalog/store.ts";
 import { Projects } from "./nova/projects.tsx";
@@ -50,6 +53,16 @@ function UpdatePop({ update, act, busy }: { update: State["update"]; act: (work:
     <p>{update.state === "ready" ? `A ${update.latest} já foi baixada. Você ainda usa a ${update.installed}.` : update.state === "downloading" ? `Baixando a ${update.latest}… ${arrived(update.received)}Pode continuar usando.` : update.state === "failed" ? update.reason : `A ${update.latest} está disponível. A sua é a ${update.installed}.`}</p>
     {update.state === "ready" ? <div className="row"><button className="primary" disabled={busy} onClick={() => send("install")}>Instalar e reiniciar</button><button className="ghost" disabled={busy} onClick={() => send("later", "Certo. A versão nova é instalada quando você desligar o Primorion.")}>Depois</button></div>
       : update.state === "downloading" ? <Progress label={`Baixando a versão ${update.latest}`} /> : <div className="row"><button className="primary" disabled={busy} onClick={() => { setAsked(true); send(update.state === "failed" ? "check" : "download"); }}>{update.state === "failed" ? "Tentar de novo" : "Atualizar"}</button><button className="ghost" onClick={hide}>Depois</button></div>}</div>;
+}
+
+/** The window of the installer: the look in use and one file, without the rest of the program. */
+function InstallerOnly() {
+  const [state, setState] = useState<State | null>(null), [pending, setPending] = useState(0), refresh = useCallback(async () => { try { setState(await loadState()); } catch { /* The next answer brings it. */ } }, []);
+  useEffect(() => { void refresh(); const t = setInterval(refresh, 5000); addEventListener("primorion-arquivo", refresh); document.title = "Instalador do Primorion"; return () => { clearInterval(t); removeEventListener("primorion-arquivo", refresh); }; }, []);
+  useEffect(() => keepStill(state?.settings.motion), [state?.settings.motion]);
+  useEffect(() => { if (!state) return; const season = seasonNow(state)?.id; if (season) document.documentElement.dataset.season = season; paint(state.settings.theme); paintColours(state.settings, document.documentElement.dataset.theme === "dark", !!season); }, [state]);
+  const act = async (work: () => Promise<unknown>) => { setPending(n => n + 1); try { await work(); return true; } catch { return false; } finally { await refresh(); setPending(n => n - 1); } };
+  return state && <AppContext.Provider value={{ state, refresh, act, busy: pending > 0, go: path => ask(`abrir/${path}`), setDirty: () => {} }}><Alone /></AppContext.Provider>;
 }
 
 function Shell() {
@@ -93,11 +106,11 @@ function Shell() {
   useEffect(() => { const { dataset } = document.documentElement; if (season) dataset.season = season; else delete dataset.season; }, [season]);
   useEffect(() => {
     if (!state) return;
-    const apply = () => paint(state.settings.theme);
+    const apply = () => { paint(state.settings.theme); paintColours(state.settings, document.documentElement.dataset.theme === "dark", !!season); };
     apply(); document.documentElement.dataset.density = state.settings.density;
     systemDark.addEventListener("change", apply);
     return () => systemDark.removeEventListener("change", apply);
-  }, [state?.settings.theme, state?.settings.density]);
+  }, [state?.settings.theme, state?.settings.density, state?.settings.colours, state?.settings.themes, season]);
   const act = async (work: () => Promise<unknown>, done?: string) => {
     setPending(n => n + 1);
     setToast(null);
@@ -113,16 +126,17 @@ function Shell() {
   if (!state && !offline) return <>{bar}<Opening /></>;
   const notices = <>{state && state.version !== UI_VERSION && <p className="notice bad" role="alert"><b>Esta tela é da versão {UI_VERSION}, mas o Primorion aberto é {state.version ? `da ${state.version}` : "mais antigo"}.</b> Ela pode mostrar informação errada. Feche o Primorion por completo, abra de novo e recarregue a página.</p>}{state?.settings.paused && <p className="notice warn row" role="status"><span><b>Tudo está parado.</b> Nenhuma IA e nenhum teste rodam até você religar. As execuções abertas continuam salvas.</span><button className="primary" disabled={pending > 0 || !!offline} onClick={() => void act(() => api("resume-all", {}), "Pronto para trabalhar. Retome as execuções quando quiser.")}>Voltar a trabalhar</button></p>}{offline && <p className="notice bad" role="alert">{offline}{state && " Os dados abaixo podem estar desatualizados."}</p>}</>;
   const content = <>{state ? <AppContext.Provider value={{ state, refresh, act, busy: pending > 0 || !!offline, go: path => { location.hash = `#/${path}`; }, setDirty: d => { dirty.current = d; } }}>{(PAGES[page] ?? PAGES[""]!)(id || undefined)}</AppContext.Provider> : !offline && <p className="muted">Carregando…</p>}</>;
-  const crumb = page === "loja" ? STORE.find(i => i.id === id)?.title ?? "" : id && id !== "novo" && !["diagnostico", "configuracoes"].includes(page) ? id.startsWith("p-") ? state?.projects.find(p => p.id === id)?.name ?? id : id : "";
+  const crumb = page === "loja" ? id === "criar-tema" ? "Criar tema" : id?.startsWith("editar-") ? "Editar tema" : STORE.find(i => i.id === id)?.title ?? "" : id && id !== "novo" && !["diagnostico", "configuracoes"].includes(page) ? id.startsWith("p-") ? state?.projects.find(p => p.id === id)?.name ?? id : id : "";
   const over = <>{bar}{veil && !offline && <Opening leaving />}{pending > 0 && <div className="top-bar" aria-hidden="true"><i /></div>}</>;
   const lost = <>{offline && <p className="notice bad" role="alert">{offline}</p>}</>;
   return <>{over}{page === "comecar" && state ? <AppContext.Provider value={{ state, refresh, act, busy: pending > 0 || !!offline, go: path => { location.hash = `#/${path}`; }, setDirty: () => {} }}>{lost}<Setup start={id === "ia" ? 3 : 0} /></AppContext.Provider> : <Frame page={page} id={id} crumb={crumb} state={state} offline={!!offline} working={!!state && !state.settings.paused && state.runs.some(r => r.working)} onStop={() => setStopping(true)} notices={notices}>{content}</Frame>}
     {stopping && state && <AppContext.Provider value={{ state, refresh, act, busy: pending > 0, go: () => {}, setDirty: () => {} }}><Dialog title="Parar os agentes agora?" onClose={() => setStopping(false)}><div className="stack"><p>As IAs e os testes em andamento são interrompidos agora. A etapa que não terminou é desfeita, e as anteriores ficam salvas. Nada novo começa até você clicar em “Voltar a trabalhar”.</p>
       <footer className="row end"><button className="ghost" onClick={() => setStopping(false)}>Voltar</button><button className="danger" onClick={() => { setStopping(false); void act(() => api("stop-all", {}), "Tudo parado."); }}>Parar os agentes</button></footer></div></Dialog></AppContext.Provider>}
     {state?.program && !state.settings.paused && !offline && <UpdatePop update={state.update} act={act} busy={pending > 0} />}
+    {state && !offline && <AppContext.Provider value={{ state, refresh, act, busy: pending > 0, go: path => { location.hash = `#/${path}`; }, setDirty: () => {} }}><FileDoor /></AppContext.Provider>}
     {state && !offline && !fresh && !veil && page !== "comecar" && <AppContext.Provider value={{ state, refresh, act, busy: pending > 0, go: path => { location.hash = `#/${path}`; }, setDirty: () => {} }}><SeasonNotice key={seasonOf(new Date(state.now))?.id ?? ""} /></AppContext.Provider>}
     {fresh && !toast && !["novidades", "comecar"].includes(page) && <div className="toast news" role="status" popover="manual" ref={el => { el?.showPopover(); }}><span><b>Chegou novidade no Primorion</b><small>Versão {UI_VERSION}{UI_TITLE && ` · ${UI_TITLE}`}</small></span><a href="#/novidades">Ver o que mudou</a><button className="icon" aria-label="Dispensar" onClick={() => setFresh(false)}>✕</button></div>}
     {toast && <div className={`toast ${toast.bad ? "bad" : ""}`} role={toast.bad ? "alert" : "status"} popover="manual" ref={el => { el?.showPopover(); }}><span>{toast.text}</span><button className="icon" aria-label="Dispensar" onClick={() => setToast(null)}>✕</button></div>}
   </>;
 }
-createRoot(document.getElementById("root")!).render(<Shell />);
+createRoot(document.getElementById("root")!).render(ALONE ? <InstallerOnly /> : <Shell />);

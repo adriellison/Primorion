@@ -1,30 +1,31 @@
 /** The Christmas theme: snow behind the cards, lights in the menu and snowmen on the first page. Nothing here is information. */
 import { useEffect, useRef, type CSSProperties } from "react";
 
-export type Drawn = Readonly<{ still: boolean }>;
+/** `much`, `pace` and `colour` come only from a theme made by a person, for what moves in the air. */
+export type Drawn = Readonly<{ still: boolean; much?: 1 | 2 | 3; pace?: 1 | 2 | 3; colour?: string }>;
 type Paint<T> = (pen: CanvasRenderingContext2D, item: T, passed: number, width: number, height: number, colours: readonly string[]) => void;
 /** What moves in the air of every theme: behind the cards, so that nothing to read has something over it. It stops while nobody is looking. `room` is the space of each item. */
-export function Air<T>({ still, className, room, make, paint }: Drawn & Readonly<{ className: string; room: number; make: (width: number, height: number) => T; paint: Paint<T> }>) {
+export function Air<T>({ still, much = 2, pace = 2, className, room, make, paint }: Drawn & Readonly<{ className: string; room: number; make: (width: number, height: number) => T; paint: Paint<T> }>) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!, pen = canvas.getContext("2d")!, scale = Math.min(devicePixelRatio || 1, 1.5);
     let width = 0, height = 0, frame = 0, last = 0, items: T[] = [];
-    const size = () => { const box = canvas.getBoundingClientRect(); width = box.width; height = box.height; canvas.width = width * scale; canvas.height = height * scale; pen.scale(scale, scale); items = Array.from({ length: Math.min(90, Math.round(width * height / room)) }, () => make(width, height)); draw(0); };
+    const size = () => { const box = canvas.getBoundingClientRect(); width = box.width; height = box.height; canvas.width = width * scale; canvas.height = height * scale; pen.scale(scale, scale); items = Array.from({ length: Math.min([0, 60, 90, 160][much]!, Math.max(8, Math.round(width * height / room * [0, .5, 1, 1.9][much]!))) }, () => make(width, height)); draw(0); };
     const draw = (passed: number) => {
       const style = getComputedStyle(canvas), colours = [style.color, style.getPropertyValue("--paper-1"), style.getPropertyValue("--paper-2")];
       pen.clearRect(0, 0, width, height);
       for (const item of items) paint(pen, item, passed, width, height, colours);
     };
-    const step = (now: number) => { frame = requestAnimationFrame(step); if (now - last < 32) return; draw(Math.min(.1, (now - last) / 1000)); last = now; };
+    const step = (now: number) => { frame = requestAnimationFrame(step); if (now - last < 32) return; draw(Math.min(.1, (now - last) / 1000) * [0, .5, 1, 1.8][pace]!); last = now; };
     const play = () => { cancelAnimationFrame(frame); if (!still && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(step); } };
     const watch = new ResizeObserver(size); watch.observe(canvas); play();
     document.addEventListener("visibilitychange", play);
     return () => { cancelAnimationFrame(frame); watch.disconnect(); document.removeEventListener("visibilitychange", play); };
-  }, [still]);
+  }, [still, much, pace]);
   return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
 /** Few flakes and slow. */
-export const Snow = ({ still }: Drawn) => <Air still={still} className="snow" room={15_000}
+export const Snow = (p: Drawn) => <Air {...p} className="snow" room={15_000}
   make={(width, height) => ({ x: Math.random() * width, y: Math.random() * height, r: 1 + Math.random() * 2.4, v: 14 + Math.random() * 26, sway: 6 + Math.random() * 14, turn: Math.random() * 6.3 })}
   paint={(pen, f, passed, width, height, [colour]) => {
     f.y += f.v * passed; f.turn += passed * .8;

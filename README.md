@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marca/logo-branca.svg"><img src="marca/logo-azul.svg" width="340" alt="Primorion"></picture></p>
 <p align="center">Dirija as IAs que você já tem. Nada muda no seu projeto sem você aprovar.</p>
 
-<p align="center"><a href="https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://primorion-org.github.io/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
+<p align="center"><a href="https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.34.0_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://primorion-org.github.io/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
 
 ![Tela Início do Primorion](site/img/inicio.webp)
 
@@ -13,7 +13,7 @@ Funciona com **Claude Code, Codex, Gemini e opencode**. Use uma só ou várias j
 
 ## Instalar
 
-1. Baixe o [instalador](https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe) e abra.
+1. Baixe o [instalador](https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.34.0_x64-setup.exe) e abra.
 2. O Windows pode avisar que o programa é novo. Clique em **Mais informações** e em **Executar assim mesmo**.
 3. Siga a primeira abertura. Ela pergunta qual conta de IA você já tem, recomenda uma e instala o que faltar com um botão. Dá para pular tudo e fazer depois, em **Diagnóstico**.
 
@@ -32,6 +32,17 @@ Dá para conhecer o programa sem ligar nenhuma IA: ao criar uma execução, esco
 ![Uma execução esperando a decisão](docs/imagens/execucao.webp)
 
 O [guia de uso](docs/guia-de-uso.md) mostra cada tela.
+
+## Monte do seu jeito
+
+- **Fluxos** são o caminho do trabalho, feitos de **componentes**: planejar, programar, testar, corrigir, revisar e aprovar.
+- **Agentes** fazem cada parte. Você escolhe o papel, a IA e o que cada um pode fazer.
+- **Skills** são instruções prontas que um agente segue.
+- **Temas** mudam as cores e os enfeites do programa, e você pode criar o seu.
+
+Tudo isso tem opções prontas e grátis na **Loja**, dentro do programa. O que você cria também vira um arquivo, para mandar a quem quiser.
+
+[![A Loja](docs/imagens/loja.webp)](docs/imagens/loja.webp)
 
 ## O que ele protege
 
@@ -72,7 +83,7 @@ O que mais ajuda agora: testar em outros computadores, criar agentes e skills pa
 ## O que vem por aí
 
 - Conversas livres com cada IA, fora de uma execução.
-- Compartilhar e instalar itens da Loja por arquivo, e temas.
+- Agentes usando servidores MCP. Hoje dá para cadastrar, e eles ainda não são usados.
 - Instalar o que falta com um clique, no Diagnóstico.
 - Versões para Linux e macOS, quando houver quem ajude a testar.
 

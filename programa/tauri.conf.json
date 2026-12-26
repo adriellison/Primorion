@@ -16,10 +16,16 @@
     "category": "DeveloperTool",
     "shortDescription": "Conduz agentes de IA no desenvolvimento de software",
     "icon": ["icones/32x32.png", "icones/128x128.png", "icones/icon.ico"],
-    "resources": { "recursos/": "recursos/" },
+    "fileAssociations": [
+      {"ext": ["ptema", "primorion-tema"], "name": "Primorion.tema", "description": "Tema do Primorion", "role": "Viewer"},
+      {"ext": ["pagente", "primorion-agente"], "name": "Primorion.agente", "description": "Agente do Primorion", "role": "Viewer"},
+      {"ext": ["pskill", "primorion-skill"], "name": "Primorion.skill", "description": "Skill do Primorion", "role": "Viewer"},
+      {"ext": ["pfluxo", "primorion-fluxo"], "name": "Primorion.fluxo", "description": "Fluxo do Primorion", "role": "Viewer"}
+    ],
+    "resources": { "recursos/": "recursos/", "icones/tipos/": "icones/" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": { "installMode": "currentUser", "languages": ["PortugueseBR"], "installerHooks": "instalador/ganchos.nsh" }
+      "nsis": { "installMode": "currentUser", "languages": ["PortugueseBR"], "installerIcon": "icones/icon.ico", "template": "instalador/modelo.nsi", "installerHooks": "instalador/ganchos.nsh" }
     }
   }
 }

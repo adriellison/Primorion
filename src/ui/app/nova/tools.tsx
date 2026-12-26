@@ -61,9 +61,27 @@ export function InstallWork({ work }: { work: NonNullable<Report["installation"]
     <Progress value={(at + .5) / (work.steps.length + 1)} label={`Andamento: ${work.name}`} />
     <ol className="step-lines">{work.steps.map((s, i) => <StepLine key={i} state={i < at ? "done" : i === at ? "now" : "next"}><span>{s.note ?? s.command}</span></StepLine>)}<StepLine state={work.state === "checking" ? "now" : "next"}><span>Conferir se ficou pronto</span></StepLine></ol></div>;
 }
+/** Why an AI was not turned on, for who does not program: what it means and what to do. The words of the checks stay under "Ver detalhes". */
+const CAUSES: readonly (readonly [RegExp, (name: string) => string, string])[] = [
+  [/não respondeu com os modelos|O Google não respondeu/, n => `O serviço do ${n} não respondeu.`, "Quase sempre é a internet ou o serviço fora do ar por um momento. Confira a sua internet, espere alguns minutos e ative de novo."],
+  [/saiu da lista gratuita/, n => `A IA gratuita que o Primorion usa no ${n} não é mais oferecida.`, "Atualize o Primorion. Se ele já está na última versão, conte para nós em Ajuda."],
+  [/ login|na conta|conectado à sua conta/, n => `Falta entrar na sua conta do ${n}.`, "Entre na conta pelo Diagnóstico e ative de novo."],
+  [/Faltam -|Faltam /, n => `O ${n} deste computador está desatualizado.`, "Atualize pelo Diagnóstico e ative de novo."],
+  [/sem internet/, () => "O computador está sem internet.", "Conecte e ative de novo."],
+  [/isolamento não iniciou/, () => "A proteção que separa a IA dos seus arquivos não ligou.", "Reinicie o computador e ative de novo. Se repetir, abra o Diagnóstico: ele mostra o que falta instalar."],
+  [/Conseguiu /, n => `O ${n} passou de um limite de segurança no teste.`, "O teste usa só arquivos inventados, nada seu foi tocado. Por isso ele fica bloqueado. Atualize-o pelo Diagnóstico e ative de novo."],
+  [/Interromper|continuou rodando|encerramento/, n => `O ${n} não parou quando pedimos.`, "Feche outros programas pesados e ative de novo."],
+  [/Git /, () => "O Git não está pronto neste computador.", "Instale pelo Diagnóstico e ative de novo."],
+  [/instalado: |Não respondeu/, n => `O ${n} não abriu.`, "Instale de novo pelo Diagnóstico e depois ative."],
+];
+export function whyNot(lines: readonly string[], name: string): readonly [what: string, todo: string] {
+  const failed = lines.filter(l => /^\s*FALHA/.test(l)).join(" "), cause = CAUSES.find(([said]) => said.test(failed));
+  return cause ? [cause[1](name), cause[2]] : ["Um dos testes de segurança não terminou como devia.", "Ative de novo. Se repetir, copie os detalhes e conte para nós em Ajuda."];
+}
 export function ActivationWork({ work }: { work: NonNullable<Report["verification"]> }) {
   const name = RELEASE.find(([key]) => key === work.tool)?.[1];
-  if (!work.running) return <div className={`kit-work ${work.ok ? "ok" : "bad"}`} role={work.ok ? "status" : "alert"}><div className="step-line">{work.ok && <Done />}<div><b>{work.ok ? `${name} ativado` : `O ${name} não passou na verificação`}</b>{work.ok ? <small>Já pode trabalhar nos seus projetos.</small> : <small>Ele fica bloqueado, e as outras IAs continuam iguais.</small>}</div></div>{!work.ok && <details><summary>Ver o que aconteceu</summary><pre className="output">{work.lines.join("\n")}</pre></details>}</div>;
+  const [what, todo] = work.running || work.ok ? ["", ""] : whyNot(work.lines, name ?? "");
+  if (!work.running) return <div className={`kit-work ${work.ok ? "ok" : "bad"}`} role={work.ok ? "status" : "alert"}><div className="step-line">{work.ok && <Done />}<div><b>{work.ok ? `${name} ativado` : `O ${name} ainda não foi ativado`}</b>{work.ok ? <small>Já pode trabalhar nos seus projetos.</small> : <><p>{what}</p><p><b>O que fazer:</b> {todo}</p><small>As outras IAs continuam funcionando.</small></>}</div></div>{!work.ok && <details><summary>Ver detalhes</summary><pre className="output">{work.lines.join("\n")}</pre><button className="link" onClick={() => void navigator.clipboard?.writeText(work.lines.join("\n"))}>Copiar os detalhes</button></details>}</div>;
   return <div className="kit-work" role="status"><div className="row"><b>Ativando o {name}…</b><small>Leva alguns minutos. Você pode sair desta tela.</small></div><Progress label={`Ativando o ${name}`} /><small>{work.lines.at(-1) ?? "Começando…"}</small><details><summary>Ver tudo</summary><pre className="output">{work.lines.join("\n")}</pre></details></div>;
 }
 

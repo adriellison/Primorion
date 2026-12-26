@@ -3,7 +3,7 @@ import { Sections, useApp } from "../ui.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 
 type Page = Readonly<{ key: string; label: string; sections: readonly string[]; icon?: IconName; /** Opens under the page while one of them is shown. The first is the page itself. */ parts?: readonly Page[] }>;
-const LOOK: readonly Page[] = [{ key: "aparencia", label: "Temas", sections: ["conf-aparencia", "conf-epoca"] }, { key: "animacoes", label: "Animações", sections: ["conf-movimento", "conf-pecas"] }];
+const LOOK: readonly Page[] = [{ key: "aparencia", label: "Temas", sections: ["conf-aparencia", "conf-cores", "conf-epoca"] }, { key: "animacoes", label: "Animações", sections: ["conf-movimento", "conf-pecas"] }];
 const PAGES: readonly Page[] = [
   { key: "geral", icon: "gear", label: "Geral", sections: ["conf-programa", "conf-execucoes"] }, { key: "aparencia", icon: "pen", label: "Aparência", sections: [], parts: LOOK }, { key: "ias", icon: "spark", label: "IAs", sections: ["conf-ias"] },
   { key: "backup", icon: "data", label: "Backup", sections: ["conf-backup"] }, { key: "atualizacao", icon: "download", label: "Atualização", sections: ["conf-atualizacao"] },

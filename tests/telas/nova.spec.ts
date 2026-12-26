@@ -1,6 +1,6 @@
-/** The new interface, behind the choice in Configurações. */
+/** The screens of the Primorion, as a person uses them. */
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { folder, start } from "./servidor.ts";
 
 test.describe.configure({ mode: "serial" });
@@ -237,42 +237,107 @@ test("início e projetos: dizem o que falta, o pedido escrito não se perde, e c
   await expect(page.getByText(/interface antiga/i)).toHaveCount(0);
 });
 
-test("loja: abre sozinha no menu, instala o agente com a skill dele, uma vez só, e leva ao Estúdio", async () => {
+test("loja: vitrine, busca e filtros que se somam, e um clique desfaz tudo", async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open("");
   const menu = page.getByRole("navigation", { name: "Principal" });
-  await expect(menu.getByRole("link", { name: "Fluxos" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "MCPs" })).toBeVisible();
   await menu.getByRole("button", { name: "Loja" }).click();
-  await expect(menu.getByRole("link", { name: "Fluxos" })).toHaveCount(0);
-  await expect(menu.getByRole("link", { name: "Agentes" })).toHaveCount(1);
+  await expect(menu.getByRole("link", { name: "MCPs" })).toHaveCount(0);
   await menu.getByRole("link", { name: "Explorar" }).click(); await photo("loja");
-  // Filters add up, the numbers follow, and one click undoes all.
-  const cards = page.locator(".offer"), everything = await cards.count(), kinds = page.getByRole("group", { name: "Tipo" }), areas = page.getByRole("group", { name: "Área" });
-  await kinds.getByRole("button", { name: /Skills/ }).click(); await expect(cards).toHaveCount(5);
-  await areas.getByRole("button", { name: /Banco de dados/ }).click(); await expect(cards).toHaveCount(1);
-  await kinds.getByRole("button", { name: "Tudo" }).click(); await expect(cards).toHaveCount(2);
-  await page.getByLabel("O que você já tem").selectOption("sim"); await page.getByLabel("Buscar na Loja").fill("nada disso"); await expect(page.getByText("Nada com esses filtros")).toBeVisible();
-  await page.getByRole("button", { name: "Limpar filtros" }).first().click(); await expect(cards).toHaveCount(everything);
-  expect(new Set(await page.locator(".kind").evaluateAll(all => all.map(e => getComputedStyle(e).color))).size).toBe(2);
-  await menu.getByRole("link", { name: "Agentes" }).click();
-  await expect(page.locator(".offer .badge", { hasText: "Skill" })).toHaveCount(0);
-  await page.getByLabel("Buscar agentes").fill("tabelas");
-  await page.locator(".offer").click();
-  await expect(page.getByRole("heading", { name: "Cuidado com o banco" })).toBeVisible(); await photo("loja-item");
-  await page.getByRole("button", { name: "Instalar" }).click();
-  await expect(page.getByText("Instalado", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Instalar" })).toHaveCount(0);
-  await menu.getByRole("link", { name: "Meus itens" }).click();
-  await expect(page.locator(".offer", { hasText: "Cuidado com o banco" })).toHaveCount(1);
-  await expect(page.locator(".offer", { hasText: "Banco sem susto" })).toHaveCount(1);
-  await expect(page.locator(".offer", { hasText: "Caçador de lentidão" })).toHaveCount(0);
-  await open("loja/cuidado-com-o-banco");
-  await page.getByRole("button", { name: "Abrir no Estúdio" }).click();
-  await expect(menu.getByRole("link", { name: "Agentes" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Cuidado com o banco");
-  await open("loja/banco-sem-susto"); await photo("loja-skill");
+  await expect(page.getByRole("region", { name: "Destaques" })).toBeVisible();
+  // Every shelf ends where the page ends, on any width.
+  for (const width of [1366, 1920, 2560, 1100, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(async () => {
+      const gaps = await page.locator(".store-row .shelf").evaluateAll(all => all.map(shelf => {
+        const cards = [...shelf.children].map(e => e.getBoundingClientRect()).filter(b => b.width > 0), first = cards[0]!;
+        return Math.abs(shelf.getBoundingClientRect().right - Math.max(...cards.filter(b => Math.abs(b.y - first.y) < 6).map(b => b.right)));
+      }));
+      expect(gaps.length).toBeGreaterThan(3); expect(Math.max(...gaps), `largura ${width}`).toBeLessThan(3);
+    }).toPass({ timeout: 4000 });
+  }
+  // Every highlight has the same size, so the page under it does not jump.
+  for (const width of [1920, 1366, 1120, 900, 420]) { await page.setViewportSize({ width, height: 900 }); const sizes = new Set<string>(); for (const n of [1, 2, 3]) { await page.getByRole("button", { name: new RegExp(`^Destaque ${n}:`) }).click(); await page.waitForTimeout(150); if (width === 1366) await photo(`destaque-${n}`); sizes.add(await page.locator(".front").evaluate(f => [f, f.querySelector(".front-art")!.firstElementChild!].map(e => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight].join("x")).join(" "))); expect(await page.locator(".front").evaluate(f => f.scrollHeight - f.clientHeight)).toBeLessThan(2); } expect([...sizes], `largura ${width}`).toHaveLength(1); }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByRole("button", { name: "Destaque 2: Mar profundo" }).click(); await expect(page.getByRole("region", { name: "Destaques" })).toContainText("Mar profundo");
+  await page.getByRole("button", { name: "Filtros" }).last().click();
+  const cards = page.locator(".offer"), everything = await cards.count(), filters = page.getByRole("complementary", { name: "Filtros" }), on = (name: string | RegExp) => filters.getByRole("checkbox", { name });
+  await on(/^Skills/).check(); await expect(cards).toHaveCount(5);
+  await on(/^Banco de dados/).check(); await expect(cards).toHaveCount(1);
+  await on(/^Skills/).uncheck(); await expect(cards).toHaveCount(3);
+  await on(/^Só lê o projeto/).check(); await expect(cards).toHaveCount(1); await photo("loja-filtros");
+  await page.getByLabel("Buscar na Loja").fill("nada disso"); await expect(page.getByText("Nada com esses filtros")).toBeVisible();
+  await page.getByRole("button", { name: "Limpar filtros" }).first().click();
+  await page.getByLabel("Buscar na Loja").fill("SEGURANCA revisao"); await expect(cards).toHaveCount(1); await expect(cards).toContainText("Com revisão de segurança");
+  await page.getByLabel("Buscar na Loja").fill(""); await on(/^Skills/).check(); await filters.getByRole("button", { name: "Limpar" }).click(); await expect(on(/^Skills/)).not.toBeChecked(); expect(everything).toBeGreaterThan(20);
+  await open("loja/temas"); await expect(cards).toHaveCount(11); await page.getByRole("group", { name: "Categoria" }).getByRole("button", { name: /^Animados/ }).click(); await expect(cards).toHaveCount(8); await expect(page.locator(".offer .moves")).toHaveCount(8); await page.getByRole("group", { name: "Categoria" }).getByRole("button", { name: /^Tudo/ }).click();
 });
-
+test("loja: o instalador traz junto o que falta, uma vez só, e Meus itens abre, exporta e remove", async () => {
+  await open("loja/agentes");
+  await page.getByLabel("Buscar na Loja").fill("tabelas");
+  await page.getByRole("button", { name: "Instalar Cuidado com o banco", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "Instalador do Primorion" });
+  await expect(box.getByText("Pronto para usar.")).toBeVisible(); await expect(box.locator(".i-parts li.in")).toHaveCount(2); await photo("instalador");
+  await box.getByRole("button", { name: "Fechar" }).last().click(); await expect(box).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Instalar Cuidado com o banco", exact: true })).toHaveCount(0);
+  await open("loja/meus-itens");
+  const row = (name: string) => page.locator(".mine li", { hasText: name });
+  await expect(row("Banco sem susto").first()).toBeVisible(); await expect(row("Caçador de lentidão")).toHaveCount(0); await photo("meus-itens");
+  // What something still uses does not leave, and the reason is told.
+  const leave = async (name: string, also = false) => { await page.getByRole("button", { name: `Desinstalar ${name}` }).first().click(); if (also) await page.getByRole("dialog").getByRole("checkbox").check(); await page.getByRole("dialog").getByRole("button", { name: "Desinstalar" }).click(); };
+  await leave("Banco sem susto"); await expect(page.getByRole("alert")).toContainText("está em uso: o agente “Cuidado com o banco”"); expect(problems.splice(0).every(p => p.includes("409"))).toBe(true);
+  // From the Loja itself: the card takes the agent and what came with it, and the item can be installed again.
+  await open("loja/agentes"); await leave("Cuidado com o banco", true); await expect(page.getByRole("button", { name: "Instalar Cuidado com o banco", exact: true })).toBeVisible(); await expect(page.getByRole("dialog")).toHaveCount(0);
+  await open("loja/meus-itens"); await expect(row("Banco sem susto")).toHaveCount(0);
+  // From the page of a theme in use.
+  await open("loja/tema-hacker"); await page.getByRole("button", { name: "Instalar", exact: true }).first().click(); await box.getByRole("button", { name: "Usar agora" }).click(); await expect(page.locator(".item-do")).toContainText("Em uso"); await page.waitForTimeout(2600); expect(await page.locator(".page").evaluate(e => { let least = 1; for (let at: Element | null = e; at; at = at.parentElement) least = Math.min(least, Number(getComputedStyle(at).opacity)); return least; })).toBe(1); await photo("tema-hacker");
+  await page.getByRole("button", { name: "Desinstalar", exact: true }).click(); await expect(page.getByRole("dialog")).toContainText("volta às cores do Primorion"); await page.getByRole("dialog").getByRole("button", { name: "Desinstalar" }).click();
+  await expect(page.locator(".item-do").getByRole("button", { name: "Instalar" })).toBeVisible();
+});
+test("temas: criar, usar no programa inteiro, exportar, remover e instalar de volta pelo arquivo", async () => {
+  await open("loja/criar-tema");
+  const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+  const before = await bg(), dark = await page.evaluate(() => document.documentElement.dataset.theme === "dark");
+  await page.getByLabel(`Texto, ${dark ? "no escuro" : "no claro"}`).fill(dark ? "#202224" : "#f0f0f0");
+  await expect(page.getByText(/O texto quase some/)).toBeVisible(); await page.getByRole("button", { name: "Corrigir para mim" }).click(); await expect(page.getByText(/Dá para ler bem/)).toBeVisible();
+  await page.getByLabel(`Fundo, ${dark ? "no escuro" : "no claro"}`).fill(dark ? "#101a10" : "#f0fff0");
+  await page.getByLabel("Nome do tema").fill("Tarde de chuva"); 
+  await page.getByRole("group", { name: "Partículas", exact: true }).getByRole("button", { name: "Bolhas" }).click(); await page.getByRole("group", { name: "Partículas: quantidade" }).getByRole("button", { name: "Muitas" }).click();
+  await page.getByRole("group", { name: "Rodapé do Início", exact: true }).getByRole("button", { name: "Ondas" }).click(); await page.getByRole("group", { name: "Em cima do símbolo", exact: true }).getByRole("button", { name: "Coroa" }).click(); await page.getByLabel("Cor: Em cima do símbolo").fill("#ffcc00");
+  await expect(page.locator(".stage .wave")).toHaveCount(3); await expect(page.locator(".stage .topper.coroa")).toBeVisible(); await expect(page.locator(".stage canvas")).toBeVisible(); await photo("criar-tema");
+  await page.getByRole("button", { name: "Salvar e usar" }).click();
+  await expect.poll(bg).toBe(dark ? "#101a10" : "#f0fff0"); await page.reload(); await expect.poll(bg).toBe(dark ? "#101a10" : "#f0fff0");
+  const row = page.locator(".mine li", { hasText: "Tarde de chuva" }); await expect(row).toContainText("Em uso");
+  await row.getByRole("button", { name: "Exportar" }).click(); await page.getByLabel("Seu nome").fill("Ana");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Salvar arquivo" }).click()]);
+  expect(file.suggestedFilename()).toBe("Tarde de chuva.ptema"); const saved = (await file.path())!;
+  await row.getByRole("button", { name: "Remover" }).click(); await page.getByRole("dialog").getByRole("button", { name: "Remover" }).click();
+  await expect(row).toHaveCount(0); await expect.poll(bg).toBe(before);
+  const give = (name: string, body: Buffer) => page.getByLabel("Arquivo de um item do Primorion").setInputFiles({ name, mimeType: "application/json", buffer: body });
+  await give("Tarde.ptema", readFileSync(saved)); const box = page.getByRole("dialog", { name: "Instalador do Primorion" });
+  await expect(box).toContainText("Por Ana"); await expect(box).toContainText("Muda as cores e os enfeites. Não roda nada."); await expect(box).toContainText("Rodapé do Início: Ondas"); await photo("instalar-arquivo");
+  await box.getByRole("button", { name: "Instalar", exact: true }).click(); await box.getByRole("button", { name: "Usar agora" }).click();
+  await expect.poll(bg).toBe(dark ? "#101a10" : "#f0fff0"); await expect(row).toContainText("De um arquivo, por Ana");
+  await give("Tarde.ptema", readFileSync(saved)); await expect(box).toContainText("Já existe um tema com esse nome aqui"); await box.getByRole("button", { name: "Manter os dois" }).click(); await box.getByRole("button", { name: "Fechar" }).last().click();
+  await expect(page.locator(".mine li", { hasText: "Tarde de chuva 2" })).toHaveCount(1);
+  await give("foto.json", Buffer.from("não é um item")); await expect(box.getByRole("alert")).toContainText("Não consegui ler este arquivo"); expect(problems.splice(0).every(p => p.includes("400") || p.includes("422"))).toBe(true); await box.getByRole("button", { name: "Fechar" }).last().click();
+  // Out of the time of the year, the pieces of the theme are on the screen.
+  await send("settings", { season: "off" }); await page.goto(`${server.url}/#/`); await page.reload(); await expect(page.locator(".body > .tinted .wave").first()).toBeVisible(); await expect(page.locator(".logo .topper.coroa")).toBeVisible();
+  await send("settings", { colours: "", season: "on" });
+});
+test("dois cliques em um arquivo: o programa entrega, e o instalador aparece em qualquer tela", async () => {
+  const at = `${folder("alfa")}/Revisor.pagente`; writeFileSync(at, JSON.stringify({ format: "primorion-item", schema: 1, kind: "agente", name: "Revisor rápido", author: "João", about: "Revisor", body: { name: "Revisor rápido", role: "Revisor", instructions: "# Passos\n\nLeia tudo.", skills: [], mcps: [], bindings: [{ provider: "codex", model: "x" }], permissions: { read: "allow", write: "deny", network: "allow" } } }));
+  // The program opens a window only for the installer. The other screens do not take the file.
+  await open("ajuda"); server.receive(at); await page.reload(); await page.waitForTimeout(500); const box = page.getByRole("dialog", { name: "Instalador do Primorion" }); await expect(box).toHaveCount(0);
+  const asked: string[] = []; await page.exposeFunction("pediu", (u: string) => { asked.push(u); }); await page.addInitScript(() => { window.open = u => { (window as any).pediu(String(u)); return null; }; });
+  await page.goto(`${server.url}/?caixa#/instalador`); await expect(box).toContainText("Revisor rápido"); await expect(box).toContainText("não passou por nenhuma conferência"); await expect(page.getByRole("navigation")).toHaveCount(0);
+  expect(asked).toContain("http://acao.harness/caixa-pronta"); await photo("caixa");
+  await box.getByRole("button", { name: "Agente Revisor rápido" }).click(); await expect(box).toContainText("Leia tudo.");
+  await box.getByRole("button", { name: "Instalar", exact: true }).click(); await box.getByRole("button", { name: "Abrir no Estúdio" }).click(); await expect.poll(() => asked).toContain("http://acao.harness/abrir/agentes/revisor-rapido");
+  writeFileSync(at, "quebrado"); server.receive(at); await page.evaluate(() => dispatchEvent(new Event("primorion-arquivo"))); await expect(box.getByRole("alert")).toContainText("Não consegui ler este arquivo"); problems.splice(0);
+  await box.getByRole("button", { name: "Fechar" }).last().click(); await expect.poll(() => asked).toContain("http://acao.harness/fechar-caixa"); await page.goto(`${server.url}/#/ajuda`); await page.reload();
+});
 test("projeto e execução: as partes abrem, o pedido vem preenchido, e a decisão fica à vista", async () => {
   await open("projetos"); await page.getByRole("button", { name: "Ícones" }).click();
   await page.locator(".project").filter({ hasText: "Loja Aurora" }).click();
@@ -297,4 +362,15 @@ test("projeto e execução: as partes abrem, o pedido vem preenchido, e a decis�
   await open("painel"); await photo("painel"); await open("configuracoes/ias"); await photo("config-ias"); await open("configuracoes"); await photo("config");
   await open("novidades"); await expect(page.locator(".release").first()).toContainText("Você está aqui"); await photo("novidades");
   expect(await page.locator("main").innerText()).not.toMatch(/—|\*\*/);
+});
+test("fluxos da Loja: cada um roda do começo ao fim na simulação e espera a aprovação", async () => {
+  const headers = { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, call = async (path: string, body?: object) => { const r = await fetch(`${server.url}/api/${path}`, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) }); if (!r.ok) throw new Error(`${path}: ${await r.text()}`); return r.json() as any; };
+  for (const id of ["ajuste-rapido", "corrigir-um-erro", "com-seguranca", "mexer-no-banco", "antes-de-publicar"]) {
+    const flow = await call(`store/${id}/install`, {}), team = [...new Set(flow.body.nodes.flatMap((n: any) => n.agentId ?? []))];
+    const project = await call("projects", { name: `Fluxo ${id}`, description: "", rootPath: "", workflowId: flow.id, team, allowAgents: false, checks: [] });
+    const made = await call("runs", { projectId: project.id, title: id, objective: "x", criteria: "x", scenario: "success", mode: "simulation", pace: "decisao", requireApproval: true }), run = made.run?.id ?? made.id;
+    let now = await call(`runs/${run}/advance`, {}); expect(now.run.state, id).toBe("AWAITING_APPROVAL");
+    now = await call(`runs/${run}/decide`, { decision: "approved", reason: "ok", fingerprint: now.fingerprint }); if (now.run.state !== "COMPLETED") now = await call(`runs/${run}/advance`, {});
+    expect(now.run.state, id).toBe("COMPLETED"); expect(now.stages.length, id).toBeGreaterThanOrEqual(flow.body.nodes.filter((n: any) => ["agent", "gate", "review"].includes(n.kind)).length);
+  }
 });

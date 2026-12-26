@@ -4,7 +4,7 @@ import { Air, calm, type Drawn } from "./season.tsx";
 
 type Spark = { x: number; y: number; r: number; v: number; sway: number; turn: number; paper: boolean; colour: number };
 /** Few and slow, behind the cards. One in four is a piece of paper, the others are points of light. */
-export const Sparks = ({ still }: Drawn) => <Air<Spark> still={still} className="snow sparks" room={19_000}
+export const Sparks = (p: Drawn) => <Air<Spark> {...p} className="snow sparks" room={19_000}
   make={(width, height) => ({ x: Math.random() * width, y: Math.random() * height, r: 1 + Math.random() * 1.9, v: 10 + Math.random() * 20, sway: 5 + Math.random() * 12, turn: Math.random() * 6.3, paper: Math.random() < .25, colour: Math.floor(Math.random() * 3) })}
   paint={(pen, s, passed, width, height, colours) => {
     s.y -= s.v * passed; s.turn += passed * .7;

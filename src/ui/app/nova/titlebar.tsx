@@ -10,7 +10,7 @@ declare global { interface Window { primorionJanela?: Readonly<{ barra: boolean 
 export const inWindow = () => !!window.primorionJanela;
 export const ownBar = (state: State | null) => inWindow() && (state ? state.settings.titleBar !== "windows" : window.primorionJanela!.barra);
 /** The page has no access to the program. It asks for an address that does not exist, and the program catches it before any request. */
-const ask = (what: "minimizar" | "maximizar" | "esconder" | "arrastar") => { window.open(`http://acao.harness/${what}`); };
+export const ask = (what: "minimizar" | "maximizar" | "esconder" | "arrastar" | "caixa-pronta" | "fechar-caixa" | `abrir/${string}`) => { window.open(`http://acao.harness/${what}`); };
 
 type Found = Readonly<{ path: string; name: string; about: string }>;
 const PLACES: readonly Found[] = ([["", "Início"], ["painel", "Painel"], ["projetos", "Projetos"], ["execucoes", "Execuções"], ["workflows", "Fluxos"], ["agentes", "Agentes"], ["skills", "Skills"], ["mcps", "MCPs"], ["loja", "Loja"], ["erros", "Erros e aprendizado"], ["diagnostico", "Diagnóstico"], ["configuracoes", "Configurações"], ["configuracoes/aparencia", "Aparência: temas"], ["configuracoes/animacoes", "Aparência: animações"], ["configuracoes/ias", "IAs"], ["configuracoes/backup", "Backup"], ["configuracoes/atualizacao", "Atualização"], ["ajuda", "Ajuda"], ["novidades", "Novidades"]] as const).map(([path, name]) => ({ path, name, about: "Tela" }));

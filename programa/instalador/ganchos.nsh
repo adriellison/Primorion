@@ -1,3 +1,5 @@
+; Where these files are, for the pages (paginas.nsh) and their pictures.
+!define AQUI "${__FILEDIR__}"
 ; The hooks run before the installer closes an open Primorion, so they close it first. The server then ends by itself,
 ; undoing the step in progress, and only after that its files are free. Without this wait, an update over an open
 ; Primorion would stop in the middle.
@@ -82,8 +84,20 @@
     ${EndIf}
   ${EndIf}
 !macroend
+; Each kind of file has its own picture. Tauri gives all of them the one of the program.
+!macro ICONE TIPO
+  WriteRegStr SHCTX "Software\Classes\Primorion.${TIPO}\DefaultIcon" "" "$INSTDIR\icones\${TIPO}.ico,0"
+!macroend
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro GARANTIR_WEBVIEW2
+  !insertmacro ICONE tema
+  !insertmacro ICONE agente
+  !insertmacro ICONE skill
+  !insertmacro ICONE fluxo
+  ; Tells Windows to draw the files again.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ; There is nothing to read when it ends: the last page comes by itself.
+  SetAutoClose true
   ReadRegStr $R8 HKCU "${MANUKEY}\${ANTIGO}" ""
   ${If} $R8 != ""
     ${If} ${FileExists} "$SMPROGRAMS\${ANTIGO}.lnk"
@@ -111,5 +125,6 @@
     RMDir /r "$LOCALAPPDATA\AgentHarness"
   ${EndIf}
   RMDir /r "$INSTDIR\recursos"
+  RMDir /r "$INSTDIR\icones"
   RMDir "$INSTDIR"
 !macroend

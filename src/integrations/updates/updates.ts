@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { git, gitBytes } from "../git/workspace.ts";
 
-export const REPOSITORY = "https://github.com/adriellison/primorion.git";
+export const REPOSITORY = "https://github.com/Primorion-Org/Primorion.git";
 const EVERY_MS = 60 * 60 * 1000;
 /**
  * `avisar` looks by itself, brings corrections and asks about versions with something new; `baixar` brings those too;

@@ -17,7 +17,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterEach(() => { expect(problems.splice(0)).toEqual([]); });
 test.afterAll(async () => { await page.close(); await server.close(); });
 
-const SCREENS = ["", "painel", "projetos", "execucoes", "workflows", "agentes", "skills", "mcps", "erros", "diagnostico", "configuracoes", "configuracoes/aparencia", "configuracoes/animacoes", "configuracoes/ias", "configuracoes/backup", "configuracoes/atualizacao", "loja", "ajuda", "novidades"];
+const SCREENS = ["", "painel", "projetos", "execucoes", "workflows", "agentes", "skills", "mcps", "erros", "diagnostico", "configuracoes", "configuracoes/aparencia", "configuracoes/animacoes", "configuracoes/ias", "configuracoes/backup", "configuracoes/atualizacao", "loja", "loja/temas", "loja/fluxos", "loja/meus-itens", "loja/criar-tema", "loja/com-seguranca", "ajuda", "novidades"];
 test("toda tela abre vazia, no computador e no celular, sem texto quebrado", async () => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -102,18 +102,18 @@ test("configurações valem na hora e continuam depois de recarregar; uma não m
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
   const other = await theme() === "dark" ? "light" : "dark";
   const density = await page.getByLabel("Espaço entre as coisas").inputValue();
-  await page.getByLabel("Tema", { exact: true }).selectOption(other);
+  await page.getByLabel("Claro ou escuro").selectOption(other);
   await expect.poll(theme).toBe(other);
   await page.reload();
   await expect.poll(theme).toBe(other);
   await expect(page.getByLabel("Espaço entre as coisas")).toHaveValue(density);
   // The theme of the computer, also when it changes with the screen open.
-  await page.getByLabel("Tema", { exact: true }).selectOption("system");
+  await page.getByLabel("Claro ou escuro").selectOption("system");
   for (const scheme of ["dark", "light", "dark"] as const) { await page.emulateMedia({ colorScheme: scheme }); await expect.poll(theme).toBe(scheme); }
   await page.reload();
   await expect.poll(theme).toBe("dark");
   await page.emulateMedia({ colorScheme: "light" });
-  await page.getByLabel("Tema", { exact: true }).selectOption(other);
+  await page.getByLabel("Claro ou escuro").selectOption(other);
   await open("configuracoes/geral");
   await page.getByRole("button", { name: "Procurar" }).click();
   await page.getByRole("button", { name: "Abrir a janela do computador" }).click();
@@ -166,8 +166,8 @@ test("duas abas: a que ficou aberta com escolhas antigas não desfaz as da outra
   await post("settings", { density });
   await post("preferences", { ai: "codex", off: true });
   await page.evaluate(() => { location.hash = "#/configuracoes/aparencia"; });
-  await page.getByLabel("Tema", { exact: true }).selectOption((await get()).theme === "dark" ? "light" : "dark");
-  await expect(page.getByText("Tema trocado.")).toBeVisible();
+  await page.getByLabel("Claro ou escuro").selectOption((await get()).theme === "dark" ? "light" : "dark");
+  await expect(page.getByText("Escolha salva.")).toBeVisible();
   await post("preferences", { ai: "claude-code", off: true });
   await expect.poll(async () => { const s = await get(); return [s.density, s.off.split(",").sort().join(",")]; }).toEqual([density, "claude-code,codex"]);
   await page.unroute("**/api/state");
