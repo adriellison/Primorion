@@ -1,7 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="marca/logo-branca.svg"><img src="marca/logo-azul.svg" width="340" alt="Primorion"></picture></p>
 <p align="center">Dirija as IAs que você já tem. Nada muda no seu projeto sem você aprovar.</p>
 
-<p align="center"><a href="https://github.com/adriellison/primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://primorion-org.github.io/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
+<p align="center"><a href="https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe"><b>Baixar para Windows</b></a> · <a href="https://primorion-org.github.io/">Site</a> · <a href="docs/CHANGELOG.md">Novidades</a> · <a href="CONTRIBUTING.md">Como ajudar</a></p>
 
 ![Tela Início do Primorion](site/img/inicio.webp)
 
@@ -13,7 +13,7 @@ Funciona com **Claude Code, Codex, Gemini e opencode**. Use uma só ou várias j
 
 ## Instalar
 
-1. Baixe o [instalador](https://github.com/adriellison/primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe) e abra.
+1. Baixe o [instalador](https://github.com/Primorion-Org/Primorion/raw/refs/heads/baixar/Primorion_0.31.2_x64-setup.exe) e abra.
 2. O Windows pode avisar que o programa é novo. Clique em **Mais informações** e em **Executar assim mesmo**.
 3. Siga a primeira abertura. Ela pergunta qual conta de IA você já tem, recomenda uma e instala o que faltar com um botão. Dá para pular tudo e fazer depois, em **Diagnóstico**.
 
@@ -48,7 +48,7 @@ A IA que você escolher recebe o que precisa ler do projeto, conforme a sua cont
 Precisa do [Node.js](https://nodejs.org/en/download) 22.18 ou mais novo e do Git.
 
 ```
-git clone https://github.com/adriellison/primorion.git
+git clone https://github.com/Primorion-Org/Primorion.git
 cd primorion
 npm run preparar
 npm start
@@ -65,7 +65,7 @@ Depois, abra http://127.0.0.1:4320. Para fechar, aperte `Ctrl+C`.
 
 ## Ajudar
 
-Encontrou um problema ou tem uma ideia? [Abra uma conversa](https://github.com/adriellison/primorion/issues). Para mexer no código, comece por [CONTRIBUTING.md](CONTRIBUTING.md) e por [como funciona por dentro](docs/arquitetura.md).
+Encontrou um problema ou tem uma ideia? [Abra uma conversa](https://github.com/Primorion-Org/Primorion/issues). Para mexer no código, comece por [CONTRIBUTING.md](CONTRIBUTING.md) e por [como funciona por dentro](docs/arquitetura.md).
 
 O que mais ajuda agora: testar em outros computadores, criar agentes e skills para a Loja, e contar onde a tela confunde.
 

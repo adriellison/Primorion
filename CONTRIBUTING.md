@@ -4,7 +4,7 @@ Toda ajuda conta: relatar um problema, melhorar um texto, sugerir um agente para
 
 ## Relatar um problema
 
-Abra uma [issue](https://github.com/adriellison/primorion/issues) com a versão (aparece no fim do menu), o que você fez, o que esperava e o que aconteceu. Uma imagem da tela ajuda. Antes de enviar, confira se não aparece nenhuma senha, chave ou nome de projeto privado.
+Abra uma [issue](https://github.com/Primorion-Org/Primorion/issues) com a versão (aparece no fim do menu), o que você fez, o que esperava e o que aconteceu. Uma imagem da tela ajuda. Antes de enviar, confira se não aparece nenhuma senha, chave ou nome de projeto privado.
 
 Se o problema for de segurança, não abra uma issue pública. Use **Security > Report a vulnerability** no repositório.
 
