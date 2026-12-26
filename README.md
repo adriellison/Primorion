@@ -4,4 +4,4 @@ Este ramo guarda só os instaladores. O código está em [main](https://github.c
 
 | Arquivo | SHA-256 |
 | --- | --- |
-| `Primorion_0.31.2_x64-setup.exe` | `17d103269f7db2494c47b31c245bc5ebd6cd0dd6f46581c5b38fdaee78fd4413` |
+| `Primorion_0.31.2_x64-setup.exe` | `da6deb3ca104ce98c44f9127b664af23300ac412fcc18d40d57a428f954cdad4` |
