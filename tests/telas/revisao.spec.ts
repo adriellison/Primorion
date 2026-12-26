@@ -41,8 +41,8 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false
   const run = (await post("runs", { projectId: saved.id, title: "Notas", objective: "x", criteria: "x", scenario: "success", requireApproval: true, mode: "real", deliver: "documentos", budgetUsd: 0 }));
   await post(`runs/${run.id ?? run.run.id}/advance`, {});
   notes = saved.id;
-  page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); await page.addInitScript(() => { if (location.protocol === "http:") localStorage.setItem("harness-interface", "atual"); });
-  await page.goto(`${server.url}/#/execucoes`);
+  page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  await page.goto(`${server.url}/#/execucoes/${run.id ?? run.run.id}`);
   await expect(page.getByText("Decisão: aprovar o resultado?")).toBeVisible({ timeout: 30_000 });
 });
 test.afterAll(async () => { await page?.close(); await server?.close(); });
@@ -188,21 +188,20 @@ test("perguntas: a IA fala primeiro, a execução espera, e a conversa responde 
   await page.getByLabel("Motivo da decisão").fill("conferido");
   await page.getByRole("dialog").getByRole("button", { name: "Aprovar", exact: true }).click();
   await expect(page.getByText("Falta trazer o resultado para o projeto")).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("tab", { name: "Conversa" }).click();
   await page.getByLabel("Mensagem para a IA").fill("E agora?");
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(talk).toContainText("Falta só o teste do Mongo.", { timeout: 30_000 });
   // What was answered is kept in full, in plain words, and nothing said later mixes with it.
-  await page.getByRole("tab", { name: "Detalhes" }).click();
+  await page.getByRole("button", { name: /^Detalhes/ }).click();
   const answered = page.getByRole("listitem").filter({ hasText: "Resposta à IA" });
   await expect(answered).toContainText("Qual banco usar?");
   await expect(answered).toContainText("Mongo");
   await expect(answered).toContainText("Quem pode apagar?");
   await expect(answered).not.toContainText("Falta alguma coisa?");
-  await expect(page.locator(".run")).not.toContainText(/answers|Snapshot|undefined/);
+  await expect(page.locator(".run-page")).not.toContainText(/answers|Snapshot|undefined/);
   if (process.env.HARNESS_FOTOS) await page.screenshot({ path: `${process.env.HARNESS_FOTOS}/detalhes.png`, fullPage: true });
-  await page.getByRole("tab", { name: "Eventos" }).click();
-  await expect(page.locator(".run")).not.toContainText(/RETRY|CRIADA|Snapshot/);
+  await page.getByRole("button", { name: /^Eventos/ }).click();
+  await expect(page.locator(".run-page")).not.toContainText(/RETRY|CRIADA|Snapshot/);
   if (process.env.HARNESS_FOTOS) await page.screenshot({ path: `${process.env.HARNESS_FOTOS}/eventos.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -220,6 +219,7 @@ test("design: a tela pede a aprovação das telas, mostra a imagem e só depois 
   await page.goto(`${server.url}/#/execucoes/${id}`);
   await page.reload();
   await expect(page.getByText("Decisão: aprovar o design?")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Ritmo e limites/ }).click();
   await expect(page.getByText("Anda sozinha e espera você para: aprovar o design e aprovar o resultado.")).toBeVisible();
   await expect(page.getByText(/Não espera você para aprovar o design: decide sozinha\. No fim, espera você aprovar o resultado/)).toBeVisible();
   await page.getByRole("button", { name: /01 Login\.png/ }).click();
@@ -234,7 +234,6 @@ test("design: a tela pede a aprovação das telas, mostra a imagem e só depois 
 });
 
 test("a mensagem para a IA cresce até um limite e depois rola", async () => {
-  await page.getByRole("tab", { name: "Conversa" }).or(page.getByRole("button", { name: "Conversa", exact: true })).first().click();
   const box = page.getByLabel("Mensagem para a IA");
   const height = async () => (await box.boundingBox())!.height, short = await height();
   await box.fill(Array(5).fill("linha").join("\n"));

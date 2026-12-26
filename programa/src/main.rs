@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod atualizar;
+mod componente;
 
 use std::{
     fs::File,
@@ -27,6 +28,8 @@ const WINDOW: &str = "principal";
 const TRAY: &str = "bandeja";
 /// Links of the local page. They are caught before any navigation, so nothing is ever requested.
 const ACTIONS: &str = "acao.harness";
+/// Told to every page before it loads: this is the window of the program. It gives no access to anything.
+const MAXIMIZED: &str = "dispatchEvent(new CustomEvent('primorion-janela', { detail: ";
 /// A step in progress has this long to be undone before the server is ended anyway.
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -54,6 +57,9 @@ fn main() {
     if atualizar::run() {
         return;
     }
+    if !componente::ready() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open(app)))
         .plugin(tauri_plugin_autostart::Builder::new().arg("--discreto").build())
@@ -76,6 +82,12 @@ fn main() {
                     let _ = window.hide();
                 }
             }
+            // The button of the bar changes with the window, whoever maximized it.
+            RunEvent::WindowEvent { label, event: WindowEvent::Resized(_), .. } if label == WINDOW => {
+                if let Some(window) = app.get_webview_window(WINDOW) {
+                    let _ = window.eval(format!("{MAXIMIZED}{} }}))", window.is_maximized().unwrap_or(false)));
+                }
+            }
             RunEvent::Exit => {
                 // Dropping the input also asks the server to end.
                 app.state::<State>().lock().unwrap().input.take();
@@ -86,11 +98,14 @@ fn main() {
 
 fn window(app: &AppHandle, visible: bool) -> tauri::Result<()> {
     let (inside, outside) = (app.clone(), app.clone());
-    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(format!("index.html#{}", if dark() { "escuro" } else { "claro" }).into()))
+    WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(format!("index.html#{}", look()).into()))
         .title("Primorion")
         .inner_size(1360.0, 860.0)
         .min_inner_size(420.0, 560.0)
         .center()
+        .decorations(!own_bar())
+        .shadow(true)
+        .initialization_script(format!("window.primorionJanela = {{ barra: {} }};", own_bar()))
         .visible(visible)
         .background_color(behind())
         .on_navigation(move |url| {
@@ -109,13 +124,47 @@ fn window(app: &AppHandle, visible: bool) -> tauri::Result<()> {
             own
         })
         .on_new_window(move |url, _| {
-            open_outside(&outside, &url);
+            if url.host_str() == Some(ACTIONS) {
+                frame(&outside, url.path());
+            } else {
+                open_outside(&outside, &url);
+            }
             NewWindowResponse::Deny
         })
         .build()?;
     Ok(())
 }
 
+/// What the bar drawn by the Primorion asks. Only the window moves: nothing here reads or changes anything else.
+fn frame(app: &AppHandle, what: &str) {
+    let Some(window) = app.get_webview_window(WINDOW) else { return };
+    let _ = match what {
+        "/arrastar" => window.start_dragging(),
+        "/minimizar" => window.minimize(),
+        "/maximizar" if window.is_maximized().unwrap_or(false) => window.unmaximize(),
+        "/maximizar" => window.maximize(),
+        // The same as the X of Windows: the work goes on, and the icon stays in the tray.
+        "/esconder" => window.hide(),
+        _ => Ok(()),
+    };
+}
+/// Whether the bar of the window is the one of the Primorion. The person can go back to the one of Windows.
+fn own_bar() -> bool {
+    !std::fs::read_to_string(data_folder().join("barra")).is_ok_and(|t| t.trim() == "windows")
+}
+/// How the pages of the program itself look: the theme, whether they draw the bar, and the scene of the time of the year.
+fn look() -> String {
+    // Two answers for each season, in the order of SEASONS. Only the four known ones go on to the address of the page.
+    let kept = std::fs::read_to_string(data_folder().join("cena")).unwrap_or_default();
+    let scene: Vec<_> = kept.trim().split('-').filter(|s| matches!(*s, "auto" | "on" | "still" | "off")).collect();
+    let scene = if scene.len() >= 2 && scene.len() % 2 == 0 { scene.join("-") } else { "on-on".into() };
+    let moves = match std::fs::read_to_string(data_folder().join("mover")).unwrap_or_default().trim() {
+        "auto" => "auto",
+        "still" => "still",
+        _ => "on",
+    };
+    format!("{}{}+cena-{scene}+mover-{moves}", if dark() { "escuro" } else { "claro" }, if own_bar() { "+barra" } else { "" })
+}
 /// The theme chosen in the Primorion, kept from the last opening: the first page appears before the server can say it.
 fn dark() -> bool {
     match std::fs::read_to_string(data_folder().join("tema")).unwrap_or_default().trim() {
@@ -178,7 +227,7 @@ fn page(app: &AppHandle, what: &str) {
     let Some(window) = app.get_webview_window(WINDOW) else { return };
     let base = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
     if let Ok(mut url) = Url::parse(base) {
-        url.set_fragment(Some(&format!("{}&{what}", if dark() { "escuro" } else { "claro" })));
+        url.set_fragment(Some(&format!("{}&{what}", look())));
         let _ = window.navigate(url);
     }
 }
@@ -261,6 +310,17 @@ fn start(app: &AppHandle) {
                 Some("ajustes") => {
                     let _ = std::fs::write(data_folder().join("tema"), told["tema"].as_str().unwrap_or("system"));
                     let _ = std::fs::write(data_folder().join("abrir"), told["abrir"].as_str().unwrap_or("window"));
+                    let _ = std::fs::write(data_folder().join("barra"), told["barra"].as_str().unwrap_or("primorion"));
+                    let _ = std::fs::write(data_folder().join("cena"), told["cena"].as_str().unwrap_or("on-on"));
+                    let _ = std::fs::write(data_folder().join("mover"), told["mover"].as_str().unwrap_or("on"));
+                    later(&app, |app| {
+                        if let Some(window) = app.get_webview_window(WINDOW) {
+                            // Only when it changed: Windows redraws the whole window.
+                            if window.is_decorated().is_ok_and(|now| now == own_bar()) {
+                                let _ = window.set_decorations(!own_bar());
+                            }
+                        }
+                    });
                 }
                 Some("aberto") => {
                     let Some(url) = told["endereco"].as_str().and_then(|a| Url::parse(a).ok()).filter(|u| u.host_str() == Some("127.0.0.1")) else { continue };

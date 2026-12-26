@@ -10,14 +10,14 @@ const problems: string[] = [];
 const open = async (route: string) => { await page.goto(`${server.url}/#/${route}`); await page.reload(); await page.locator("main").waitFor(); };
 test.beforeAll(async ({ browser }) => {
   server = await start();
-  page = await browser.newPage(); await page.addInitScript(() => { if (location.protocol === "http:") localStorage.getItem("harness-interface") ?? localStorage.setItem("harness-interface", "atual"); });
+  page = await browser.newPage();
   page.on("pageerror", e => problems.push(e.message));
   page.on("console", m => { if (m.type() === "error") problems.push(m.text()); });
 });
 test.afterEach(() => { expect(problems.splice(0)).toEqual([]); });
 test.afterAll(async () => { await page.close(); await server.close(); });
 
-const SCREENS = ["", "projetos", "execucoes", "workflows", "agentes", "skills", "mcps", "erros", "diagnostico", "configuracoes", "ajuda", "novidades"];
+const SCREENS = ["", "painel", "projetos", "execucoes", "workflows", "agentes", "skills", "mcps", "erros", "diagnostico", "configuracoes", "configuracoes/aparencia", "configuracoes/animacoes", "configuracoes/ias", "configuracoes/backup", "configuracoes/atualizacao", "loja", "ajuda", "novidades"];
 test("toda tela abre vazia, no computador e no celular, sem texto quebrado", async () => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -31,6 +31,7 @@ test("toda tela abre vazia, no computador e no celular, sem texto quebrado", asy
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
+const tab = (name: string | RegExp) => page.getByRole("tab", { name }).click();
 /** What a person sees as "crooked": boxes side by side that start at different heights, empty labels, text outside its box. */
 const crooked = () => page.evaluate(() => {
   const found: string[] = [], seen = (e: Element) => (e as HTMLElement).innerText.trim().slice(0, 40), top = (e: Element) => e.getBoundingClientRect();
@@ -68,55 +69,71 @@ test("dois projetos: arquivar um não mexe no outro, e ele volta igual", async (
     await dialog.getByRole("button", { name: "Salvar projeto" }).click();
     await expect(dialog).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "Arquivar" }).click();
+  const ask = page.getByLabel("O que você quer fazer");
+  await tab("Configurar");
+  await page.getByRole("button", { name: "Arquivar projeto" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Voltar" }).click();
-  await expect(page.getByRole("button", { name: "Executar projeto" })).toBeEnabled();
-  await page.getByRole("button", { name: "Arquivar" }).click();
+  await tab("Resumo");
+  await expect(ask).toBeEnabled();
+  await tab("Configurar");
+  await page.getByRole("button", { name: "Arquivar projeto" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Arquivar" }).click();
-  await expect(page.getByRole("button", { name: "Reativar" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Executar projeto" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Reativar projeto" })).toBeVisible();
+  await tab("Resumo");
+  await expect(page.getByText("Este projeto está arquivado.")).toBeVisible();
+  await expect(ask).toHaveCount(0);
   await open("projetos");
   const main = page.locator("main");
   await expect(main.getByText("Alfa", { exact: true })).toBeVisible();
   await expect(main.getByText("Beta", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Ver arquivados" }).click();
+  await page.getByRole("button", { name: "Arquivados" }).click();
   await main.getByText("Beta", { exact: true }).click();
-  await page.getByRole("button", { name: "Reativar" }).click();
-  await expect(page.getByRole("button", { name: "Executar projeto" })).toBeEnabled();
+  await tab("Configurar");
+  await page.getByRole("button", { name: "Reativar projeto" }).click();
+  await expect(page.getByRole("button", { name: "Arquivar projeto" })).toBeVisible();
+  await tab("Resumo");
+  await expect(ask).toBeEnabled();
   await open("projetos");
   for (const name of ["Alfa", "Beta"]) await expect(main.getByText(name, { exact: true })).toBeVisible();
 });
 
 test("configurações valem na hora e continuam depois de recarregar; uma não muda a outra", async () => {
-  await open("configuracoes");
+  await open("configuracoes/aparencia");
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
   const other = await theme() === "dark" ? "light" : "dark";
   const density = await page.getByLabel("Espaço entre as coisas").inputValue();
-  await page.getByLabel("Tema").selectOption(other);
+  await page.getByLabel("Tema", { exact: true }).selectOption(other);
   await expect.poll(theme).toBe(other);
   await page.reload();
   await expect.poll(theme).toBe(other);
   await expect(page.getByLabel("Espaço entre as coisas")).toHaveValue(density);
   // The theme of the computer, also when it changes with the screen open.
-  await page.getByLabel("Tema").selectOption("system");
+  await page.getByLabel("Tema", { exact: true }).selectOption("system");
   for (const scheme of ["dark", "light", "dark"] as const) { await page.emulateMedia({ colorScheme: scheme }); await expect.poll(theme).toBe(scheme); }
   await page.reload();
   await expect.poll(theme).toBe("dark");
   await page.emulateMedia({ colorScheme: "light" });
-  await page.getByLabel("Tema").selectOption(other);
+  await page.getByLabel("Tema", { exact: true }).selectOption(other);
+  await open("configuracoes/geral");
   await page.getByRole("button", { name: "Procurar" }).click();
   await page.getByRole("button", { name: "Abrir a janela do computador" }).click();
   await expect(page.getByLabel("Pasta onde ficam os seus projetos")).toHaveValue(folder("beta"));
   await page.reload();
   await expect(page.getByLabel("Pasta onde ficam os seus projetos")).toHaveValue(folder("beta"));
   await expect.poll(theme).toBe(other);
+  await open("configuracoes/ias");
   await page.getByRole("button", { name: "Ativar" }).first().click();
   await expect(page.getByRole("dialog", { name: /^Ativar o/ })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Voltar" }).click();
 });
 
 test("parar tudo: desistir não para nada; parar avisa em toda tela, continua depois de recarregar e volta", async () => {
+  // The button only exists while something works. The answer of the program says that one run does.
+  const api = (route: string, body?: object) => fetch(`${server.url}/api/${route}`, { ...(body ? { method: "POST", body: JSON.stringify(body) } : {}), headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" } }).then(r => r.json() as any);
+  const { projects } = await api("state"), run = { id: "EX-9", projectId: projects[0].id, title: "Trabalhando", state: "RUNNING", nodeName: "Plano", working: true, version: 1, createdAt: Date.now() };
+  await page.route("**/api/state", async route => { const response = await route.fetch(), state = await response.json(); await route.fulfill({ response, json: { ...state, runs: state.settings.paused ? state.runs : [run, ...state.runs] } }); });
   await open("projetos");
+  await expect(page.getByRole("button", { name: "Parar os agentes" })).toBeVisible();
   const stop = page.getByRole("banner").getByRole("button", { name: "Parar os agentes" }), dialog = page.getByRole("dialog");
   await stop.click();
   await dialog.getByRole("button", { name: "Voltar" }).click();
@@ -131,12 +148,13 @@ test("parar tudo: desistir não para nada; parar avisa em toda tela, continua de
   for (const name of ["Procurar atualizações", "Verificar de novo"]) { const button = page.getByRole("button", { name }); if (await button.count()) await expect(button).toBeDisabled(); }
   await page.getByRole("button", { name: "Voltar a trabalhar" }).click();
   await expect(stop).toBeVisible();
+  await page.unroute("**/api/state");
 });
 
 test("duas abas: a que ficou aberta com escolhas antigas não desfaz as da outra", async () => {
   const get = async () => (await (await fetch(`${server.url}/api/state`, { headers: { Authorization: `Bearer ${server.token}` } })).json() as any).settings;
   const post = (route: string, body: object) => fetch(`${server.url}/api/${route}`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  await open("configuracoes");
+  await open("configuracoes/ias");
   const use = (name: string) => page.getByLabel(`Onde usar ${name}`);
   // Before the activation there is one button, and no switch that would mean nothing yet.
   await expect(page.getByRole("button", { name: "Ativar", exact: true })).toHaveCount(4);
@@ -147,7 +165,8 @@ test("duas abas: a que ficou aberta com escolhas antigas não desfaz as da outra
   await page.route("**/api/state", route => route.fulfill({ contentType: "application/json", body: old }));
   await post("settings", { density });
   await post("preferences", { ai: "codex", off: true });
-  await page.getByLabel("Tema").selectOption((await get()).theme === "dark" ? "light" : "dark");
+  await page.evaluate(() => { location.hash = "#/configuracoes/aparencia"; });
+  await page.getByLabel("Tema", { exact: true }).selectOption((await get()).theme === "dark" ? "light" : "dark");
   await expect(page.getByText("Tema trocado.")).toBeVisible();
   await post("preferences", { ai: "claude-code", off: true });
   await expect.poll(async () => { const s = await get(); return [s.density, s.off.split(",").sort().join(",")]; }).toEqual([density, "claude-code,codex"]);
@@ -179,7 +198,8 @@ test("o que entregar: documentos não pedem testes; código pede, sugere pela pa
   for (const [name, language, offered] of [["Alfa", "C# (.NET)", 1], ["Beta", "Python", 5]] as const) {
     await open("projetos");
     await page.locator("main").getByText(name, { exact: true }).click();
-    await page.getByRole("button", { name: "Executar projeto" }).click();
+    await page.getByLabel("O que você quer fazer").fill("Cadastro de produtos");
+    await page.getByRole("button", { name: "Conferir o pedido" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Modo").selectOption("real");
     await expect(dialog.getByLabel(/Só documentação/)).toBeChecked();
@@ -200,7 +220,7 @@ test("o que entregar: documentos não pedem testes; código pede, sugere pela pa
 test("duas execuções simuladas: concluir uma não muda a outra", async () => {
   for (const title of ["Primeira", "Segunda"]) {
     await open("execucoes");
-    await page.getByRole("button", { name: "+ Nova execução" }).click();
+    await page.getByRole("button", { name: /Nova execução/ }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Título").fill(title);
     await dialog.getByLabel("Critérios").fill("Funciona");
@@ -212,20 +232,21 @@ test("duas execuções simuladas: concluir uma não muda a outra", async () => {
   const dialog = page.getByRole("dialog");
   if (await dialog.getByRole("textbox").count()) await dialog.getByRole("textbox").fill("Conferido");
   await dialog.getByRole("button", { name: "Aprovar" }).click();
-  const history = page.locator("main nav.picker button");
+  await open("execucoes");
+  const history = page.locator(".runs-table tbody tr");
   await expect(history.filter({ hasText: "Segunda" })).toContainText("Concluída");
-  await expect(history.filter({ hasText: "Primeira" })).toContainText("Não iniciada");
+  await expect(history.filter({ hasText: "Primeira" })).toContainText("Começar a execução");
 });
 
 test("dois workflows: criar e desligar etapa em um não muda o outro", async () => {
   await open("workflows/novo");
   await page.getByLabel("Nome do fluxo").fill("Rápido");
-  await page.getByRole("group", { name: "Etapas ligadas" }).getByLabel("Revisão independente").uncheck();
+  await page.getByRole("group", { name: "Componentes ligados" }).getByLabel("Revisão independente").uncheck();
   await expect(page.getByText("Tudo certo com as etapas")).toBeVisible();
   await page.getByRole("button", { name: "Salvar versão" }).click();
   await expect(page.getByText("Versão 1 salva")).toBeVisible();
   await page.getByRole("button", { name: "Implementação", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Etapas ligadas" }).getByLabel("Revisão independente")).toBeChecked();
+  await expect(page.getByRole("group", { name: "Componentes ligados" }).getByLabel("Revisão independente")).toBeChecked();
 });
 
 test("caixa fechada continua fechada depois de reabrir o Primorion, e as outras não mudam", async () => {
@@ -244,12 +265,11 @@ test("caixa fechada continua fechada depois de reabrir o Primorion, e as outras 
   await expect(box(/IA no seu próprio computador/)).toHaveAttribute("aria-expanded", "true");
   await box(/O Primorion precisa destas/).click();
   await expect(page.getByText("É o que faz o Primorion rodar.")).toBeVisible();
-  const guide = page.getByRole("button", { name: "Como instalar" }).first();
-  if (await guide.count()) { await guide.click(); await expect(page.getByRole("link", { name: "Abrir a página oficial" })).toHaveAttribute("href", /^https:/); }
+  { await page.getByRole("button", { name: /^Detalhes: / }).first().click(); await expect(page.getByRole("link", { name: "Página oficial" })).toHaveAttribute("href", /^https:/); }
 });
 
 test("aprovar uma IA para os projetos e montar a fila de reservas de um agente", async () => {
-  await open("configuracoes");
+  await open("configuracoes/ias");
   const codex = page.getByLabel("Onde usar Codex"), off = (value: boolean) => page.evaluate(async v => { const t = document.querySelector<HTMLMetaElement>('meta[name="harness-token"]')!.content; await fetch("/api/preferences", { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: JSON.stringify({ ai: "codex", off: v }) }); }, value);
   await off(true);
   await page.reload();
@@ -281,11 +301,12 @@ test("aprovar uma IA para os projetos e montar a fila de reservas de um agente",
 });
 
 test("ligar e desligar uma IA, e levar tudo em um backup", async () => {
-  await open("configuracoes");
+  await open("configuracoes/ias");
   const post = (body: object) => fetch(`${server.url}/api/preferences`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   await post({ ai: "codex", use: "off" });
   await page.reload();
   await expect(page.getByLabel("Onde usar Codex")).toHaveValue("off");
+  await open("configuracoes/backup");
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Criar backup" }).click();
   const file = await (await saved).path();
@@ -295,7 +316,9 @@ test("ligar e desligar uma IA, e levar tudo em um backup", async () => {
   await page.getByLabel("Arquivo de backup").setInputFiles(file);
   await page.getByRole("dialog").getByRole("button", { name: "Restaurar" }).click();
   await expect(page.getByText("Backup restaurado.")).toBeVisible();
+  await open("configuracoes/ias");
   await expect(page.getByLabel("Onde usar Codex")).toHaveValue("off");
+  await open("configuracoes/backup");
   await page.getByLabel("Arquivo de backup").setInputFiles({ name: "foto.json", mimeType: "application/json", buffer: Buffer.from("isto não é JSON") });
   await expect(page.getByRole("alert")).toContainText("Não consegui ler este arquivo");
 });
@@ -366,7 +389,7 @@ test("novidades: função nova avisa uma vez no canto e some; correção não av
 });
 
 test("atualização: um aviso em qualquer tela, um botão para cada passo, e reiniciar agora ou depois", async () => {
-  await open("configuracoes");
+  await open("configuracoes/atualizacao");
   const check = page.getByRole("button", { name: "Verificar atualizações" }), answer = page.locator(".notice[role=status]"), link = page.locator(".version"), pop = page.locator(".update-pop");
   const installed = (await link.textContent())!.match(/\d+\.\d+\.\d+/)![0];
   for (const [version, told] of [["", "Confira a internet"], [installed, "O Primorion está atualizado"], ["99.0.0", "A versão 99.0.0 está disponível"]] as const) {
@@ -394,7 +417,7 @@ test("atualização: um aviso em qualquer tela, um botão para cada passo, e rei
   await pop.getByRole("button", { name: "Depois" }).click();
   await expect(pop).toHaveCount(0);
   expect(path.basename(server.leaving()!)).toBe("Primorion_99.0.0_x64-setup.exe");
-  await open("configuracoes");
+  await open("configuracoes/atualizacao");
   await expect(answer).toContainText("Ela entra sozinha quando você desligar o Primorion");
   await page.getByText("O que muda na 99.0.0").click();
   await expect(page.getByText("exemplo de novidade")).toBeVisible();
@@ -406,8 +429,11 @@ test("atualização: um aviso em qualquer tela, um botão para cada passo, e rei
 test("programa: onde abrir e como procurar atualizações ficam guardados, cada um no seu lugar", async () => {
   await open("configuracoes");
   await page.getByLabel("Abrir o Primorion em").selectOption("browser");
+  await open("configuracoes/atualizacao");
   await page.getByLabel("Procurar versões novas").selectOption("manual");
-  await page.reload();
+  await expect(page.getByText(/salv|trocad|guardad/i).first()).toBeVisible();
+  await open("configuracoes/geral");
   await expect(page.getByLabel("Abrir o Primorion em")).toHaveValue("browser");
+  await open("configuracoes/atualizacao");
   await expect(page.getByLabel("Procurar versões novas")).toHaveValue("manual");
 });

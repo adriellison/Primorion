@@ -6,7 +6,6 @@ import { folder, start } from "./servidor.ts";
 test("fotos do site", async ({ browser }) => {
   test.skip(!process.env.HARNESS_SITE, "só para montar o site");
   const server = await start(0, "site"), page = await browser.newPage({ viewport: { width: 1360, height: 850 }, deviceScaleFactor: 2, colorScheme: "light" });
-  await page.addInitScript(() => { if (location.protocol === "http:") localStorage.setItem("harness-interface", "nova"); });
   await page.goto(server.url);
   const send = (path: string, body: unknown) => page.evaluate(async ([path, body]) => {
     const r = await fetch(`/api/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${document.querySelector<HTMLMetaElement>('meta[name="harness-token"]')!.content}` }, body: JSON.stringify(body) });

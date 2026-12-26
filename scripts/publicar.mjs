@@ -26,7 +26,10 @@ const signature = sign(null, text, createPrivateKey(readFileSync(privateKeyFile)
 if (!verify(null, text, createPublicKey(readFileSync(publicKeyFile)), signature)) stop("A chave privada deste computador não é a do programa. Nada foi publicado.");
 const all = readFileSync(path.join(root, "docs/CHANGELOG.md"), "utf8"), from = all.indexOf(`## ${version} `);
 if (from < 0) stop(`A ${version} não está no CHANGELOG.`);
-const next = all.indexOf("\n## ", from + 1), notes = all.slice(from, next < 0 ? undefined : next).trim();
+// A version given only for tests has its own section too. Whoever updates reads everything since the last published one.
+const published = new Set(git(["tag", "--list", "instalador/v*"]).split("\n").map(t => t.trim().slice("instalador/v".length)).filter(v => v && v !== version));
+const [mine, ...before] = all.slice(from).split(/\n(?=## )/), last = before.findIndex(part => published.has(part.split(" ")[1]));
+const notes = [mine, ...before.slice(0, Math.max(last, 0))].map(part => part.trim()).join("\n\n");
 
 const blob = content => git(["hash-object", "-w", "--stdin"], content);
 const tree = git(["mktree"], [["assinatura.txt", blob(signature.toString("base64"))], ["instalador.exe", blob(installer)], ["novidades.md", blob(notes)]].map(([n, id]) => `100644 blob ${id}\t${n}`).join("\n") + "\n");

@@ -35,7 +35,55 @@
   ; Files that the new version no longer has must not stay from the old one.
   RMDir /r "$INSTDIR\recursos\harness"
 !macroend
+; The window needs WebView2. The installer of Tauri skips it in an update, takes the empty version 0.0.0.0 as installed and
+; does not look at the result, so on a clean Windows the program could open with nothing to draw with.
+!define WEBVIEW2_CHAVE "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+!macro LER_WEBVIEW2
+  StrCpy $R5 ""
+  ReadRegStr $R5 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW2_CHAVE}" "pv"
+  ${If} $R5 == ""
+  ${OrIf} $R5 == "0.0.0.0"
+    ReadRegStr $R5 HKLM "SOFTWARE\${WEBVIEW2_CHAVE}" "pv"
+  ${EndIf}
+  ${If} $R5 == ""
+  ${OrIf} $R5 == "0.0.0.0"
+    ReadRegStr $R5 HKCU "SOFTWARE\${WEBVIEW2_CHAVE}" "pv"
+  ${EndIf}
+  ${If} $R5 == "0.0.0.0"
+    StrCpy $R5 ""
+  ${EndIf}
+  ; Windows Sandbox has the note in the registry and not the program.
+  ${If} $R5 != ""
+  ${AndIfNot} ${FileExists} "$PROGRAMFILES32\Microsoft\EdgeWebView\Application\$R5\msedgewebview2.exe"
+  ${AndIfNot} ${FileExists} "$LOCALAPPDATA\Microsoft\EdgeWebView\Application\$R5\msedgewebview2.exe"
+    StrCpy $R5 ""
+  ${EndIf}
+!macroend
+!macro GARANTIR_WEBVIEW2
+  !insertmacro LER_WEBVIEW2
+  ${If} $R5 == ""
+    DetailPrint "Instalando o WebView2, da Microsoft..."
+    Delete "$TEMP\PrimorionWebView2.exe"
+    nsExec::Exec '"$SYSDIR\curl.exe" -sSL --retry 3 -o "$TEMP\PrimorionWebView2.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"'
+    Pop $R6
+    ${If} ${FileExists} "$TEMP\PrimorionWebView2.exe"
+      ExecWait '"$TEMP\PrimorionWebView2.exe" /silent /install' $R6
+      ; It may answer before the end.
+      StrCpy $R9 0
+      ${Do}
+        !insertmacro LER_WEBVIEW2
+        ${If} $R5 != ""
+          ${ExitDo}
+        ${EndIf}
+        IntOp $R9 $R9 + 1
+        Sleep 1000
+      ${LoopUntil} $R9 > 90
+      Delete "$TEMP\PrimorionWebView2.exe"
+    ${EndIf}
+  ${EndIf}
+!macroend
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro GARANTIR_WEBVIEW2
   ReadRegStr $R8 HKCU "${MANUKEY}\${ANTIGO}" ""
   ${If} $R8 != ""
     ${If} ${FileExists} "$SMPROGRAMS\${ANTIGO}.lnk"

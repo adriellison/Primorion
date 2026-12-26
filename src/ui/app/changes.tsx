@@ -1,3 +1,4 @@
+import { Skeleton } from "./nova/motion.tsx";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { api, type CommentThread, type Diff, type Run } from "./api.ts";
 import { edited, fold, paint, place, sideBySide, whole, type Row } from "./code.ts";
@@ -71,7 +72,7 @@ export function Changes({ run, tick, reviewing }: { run: Run; tick: unknown; rev
     return () => removeEventListener("keydown", leave);
   }, [full]);
   const files = useMemo(() => diff && typeof diff !== "string" ? readPatch(diff.files, diff.patch) : [], [diff]);
-  if (diff === null) return <p className="muted">Carregando as alterações…</p>;
+  if (diff === null) return <Skeleton rows={8} label="Carregando as alterações" />;
   if (typeof diff === "string") return <p className="notice bad" role="alert">{diff}</p>;
   if (!files.length) return <Empty title="Nenhum arquivo alterado ainda">As mudanças aparecem aqui depois da primeira etapa que escreve.</Empty>;
   const root = tree(files.filter(f => (only === "all" || f.status === only) && f.path.toLowerCase().includes(query.trim().toLowerCase())));
@@ -203,7 +204,7 @@ function FileView({ run, file, show, choose, reviewing, land, seen, mark, holdin
 function Body({ run, file, text, lines, view, all, open }: { run: Run; file: PatchFile; text: FileText | string | null; lines: readonly PatchLine[]; view: View; all: boolean; open: (target: string) => (() => void) | null }) {
   if (text && typeof text !== "string" && text.image) return <div className="picture"><img src={text.image} alt={file.path.split("/").pop()} /></div>;
   if (file.binary && (text !== null || !PICTURE.test(file.path))) return <Empty title="Arquivo binário">Não dá para comparar linha a linha.</Empty>;
-  if (text === null) return <p className="muted file-wait">Carregando…</p>;
+  if (text === null) return <div className="file-wait"><Skeleton rows={8} /></div>;
   if (typeof text === "string") return <p className="notice bad" role="alert">{text}</p>;
   if (text.tooBig) return <Empty title="Arquivo grande demais para mostrar aqui">Ele está em <code>{run.workspace}</code>.</Empty>;
   if (view === "document" && text.after !== null) {

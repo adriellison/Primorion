@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Projects as Current } from "../projects.tsx";
+import { ProjectForm } from "../projects.tsx";
 import { Badge, dateTime, useApp } from "../ui.tsx";
 import { ProjectPage } from "./project.tsx";
 import { ago, Mark, situation } from "./common.tsx";
@@ -17,7 +17,6 @@ export function Projects({ id }: { id?: string }) {
   const [order, setOrder] = useState<readonly [Column, 1 | -1]>(["date", -1]);
   const project = state.projects.find(p => p.id === id);
   if (project) return <ProjectPage key={project.id} project={project} />;
-  if (id) return <Current id={id} />;
   const choose = (next: View) => { setView(next); try { localStorage.setItem("harness-ver-projetos", next); } catch { /* the choice holds until the page closes */ } };
   const all = state.projects.filter(p => p.archived === archived), plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const rows = all.filter(p => plain(p.name).includes(plain(search.trim()))).map(p => { const s = situation(state, p.id), last = state.runs.find(r => r.projectId === p.id); return { p, s, last, date: last ? last.finishedAt ?? last.startedAt ?? last.createdAt : 0 }; });
@@ -28,6 +27,7 @@ export function Projects({ id }: { id?: string }) {
   };
   rows.sort((a, b) => by[order[0]](a, b) * order[1] || by.name(a, b));
   return <>
+    {id === "novo" && <ProjectForm onClose={() => go("projetos")} />}{id && id !== "novo" && <p className="notice bad" role="alert">Este projeto não existe mais.</p>}
     <header className="page-head"><h1>Projetos</h1><button className="primary" onClick={() => go("projetos/novo")}><Icon name="plus" />Novo projeto</button></header>
     <div className="toolbar"><label className="search"><Icon name="search" /><input aria-label="Buscar projeto" placeholder="Buscar projeto" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <div className="seg" role="group" aria-label="Quais projetos">{[false, true].map(v => <button key={String(v)} aria-pressed={archived === v} onClick={() => setArchived(v)}>{v ? "Arquivados" : "Ativos"}</button>)}</div>

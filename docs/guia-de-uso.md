@@ -17,7 +17,9 @@ Em **Diagnóstico**, clique em **Ativar** ao lado da IA. O Primorion confere, em
 | Claude Code | No próprio Windows |
 | Codex, Gemini e opencode | No Ubuntu do WSL, onde dá para impedir que leiam o resto do computador |
 
-A tela mostra os comandos oficiais de instalação de cada uma.
+Falta instalar alguma coisa? A linha dela tem um botão. O Primorion mostra os comandos oficiais, abre a janela do terminal e confere no fim. Senhas e contas são digitadas só naquela janela.
+
+Não sabe qual escolher? Na primeira abertura, diga qual conta você já tem, e ele recomenda uma.
 
 ## 3. Pedir algo
 
@@ -42,12 +44,18 @@ Aprovar não mexe na sua pasta. O resultado entra quando você traz:
 
 ![Tela Fluxos](imagens/fluxos.webp)
 
-- **Fluxos:** a ordem das etapas, quem faz cada uma e para onde vai se der errado.
+- **Fluxos:** os componentes do trabalho, quem faz cada um e para onde vai se der errado.
 - **Agentes:** os papéis da equipe, como engenharia, qualidade e revisão, e a IA que cada um usa.
 - **Skills:** textos com o jeito certo de fazer algo, que os agentes seguem.
 - **Loja:** agentes e skills prontos, grátis. Você lê o texto inteiro antes de instalar.
 
 ![Tela da Loja](imagens/loja.webp)
+
+## 6. Aparência e temas de época
+
+![Tela Início com o tema de Natal](imagens/natal.webp)
+
+Em algumas datas, o Primorion se veste para a ocasião, por cima do seu tema. Em **Configurações > Aparência**, dá para desligar, ou escolher o que aparece e o que se mexe.
 
 ## Bom saber
 

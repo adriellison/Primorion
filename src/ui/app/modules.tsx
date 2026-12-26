@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PART_KINDS, projectParts, slugify } from "../../catalog/parts.ts";
+import { projectParts, slugify } from "../../catalog/parts.ts";
 import { api, type Advice, type PartKind, type Project } from "./api.ts";
 import { Area, Dialog, Input, Select, useApp } from "./ui.tsx";
 

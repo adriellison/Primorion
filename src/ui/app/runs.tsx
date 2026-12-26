@@ -1,3 +1,4 @@
+import { Skeleton } from "./nova/motion.tsx";
 import { AIS, listed } from "../../catalog/ais.ts";
 import { MAIN_PART, PART_KINDS, projectParts } from "../../catalog/parts.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -7,10 +8,9 @@ import { activeWorkflow, isFinalApproval, type Workflow } from "../../workflows/
 import { Changes } from "./changes.tsx";
 import { Mark } from "./nova/common.tsx";
 import { Icon } from "./nova/icons.tsx";
-import { isNew } from "./nova/switch.ts";
 import { RunList } from "./nova/runs.tsx";
 import { api, type OpenQuestion, type Run, type RunDetail, type StageChecks, type StagePlan, type StageReview, type StageWork, type Scenario } from "./api.ts";
-import { Checks, Area, Badge, Card, clockTime, Dialog, duration, Empty, Head, Input, isLive, Markdown, projectName, PROVIDER, readyNames, ReasonDialog, Select, STAGE_STATE, StateBadge, useApp, type Tone } from "./ui.tsx";
+import { Checks, Area, Badge, clockTime, Dialog, duration, Empty, Input, isLive, Markdown, projectName, PROVIDER, readyNames, ReasonDialog, Select, STAGE_STATE, StateBadge, useApp, type Tone } from "./ui.tsx";
 
 const cp = (n: number) => `CP-${String(n).padStart(3, "0")}`;
 const eventName = (kind: string) => kind === "RETRY" ? "Correção" : kind.charAt(0) + kind.slice(1).toLowerCase();
@@ -146,33 +146,18 @@ export function Steps({ detail }: { detail: RunDetail }) {
 }
 
 export function Runs({ id }: { id?: string }) {
-  const { state, go, act, busy } = useApp();
-  const [filter, setFilter] = useState<"all" | "live" | "waiting" | "done">("all");
-  const [creating, setCreating] = useState(false);
-  const nova = isNew(), selected = id ?? (nova ? undefined : state.runs[0]?.id);
-  const summary = state.runs.find(r => r.id === selected);
+  const { state, act, busy } = useApp();
+  const summary = state.runs.find(r => r.id === id);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
     setError("");
-    if (selected) api<RunDetail>(`runs/${selected}`).then(d => { if (current) setDetail(d); }, e => { if (current) { setDetail(null); setError(e.message); } });
+    if (id) api<RunDetail>(`runs/${id}`).then(d => { if (current) setDetail(d); }, e => { if (current) { setDetail(null); setError(e.message); } });
     return () => { current = false; };
-  }, [selected, summary?.version, summary?.working, summary?.working ? state.now : 0]);
-  const shown = state.runs.filter(r => filter === "all" || (filter === "done" ? !isLive(r) : filter === "live" ? isLive(r) : ["BLOCKED", "AWAITING_APPROVAL"].includes(r.state)));
-  const command = (action: string, body: unknown, done?: string) => act(async () => setDetail(await api<RunDetail>(`runs/${selected}/${action}`, body)), done);
-  if (nova) return !selected ? <RunList /> : error ? <p className="notice bad" role="alert">{error}</p> : detail && detail.run.id === selected ? <Detail key={selected} detail={detail} busy={busy} command={command} /> : <p className="muted">Carregando…</p>;
-  return <>
-    <Head title="Execuções" sub="O que as IAs fizeram, o que mudou e o que espera você."><button className="primary" onClick={() => setCreating(true)}>+ Nova execução</button></Head>
-    <div className="grid side-main">
-      <Card title="Histórico"><Select label="Filtrar" value={filter} onChange={setFilter} options={[["all", "Todas as execuções"], ["live", "Em andamento"], ["waiting", "Aguardando você"], ["done", "Encerradas"]]} />
-        <nav className="picker" aria-label="Execuções">{shown.map(r => <button key={r.id} aria-current={r.id === selected} onClick={() => go(`execucoes/${r.id}`)}><b>{r.id}</b><span>{projectName(state.projects, r.projectId)}</span><small>{r.title}</small><StateBadge of={r.state} /></button>)}</nav>
-        {!shown.length && <Empty title="Nenhuma execução aqui" />}</Card>
-      {error ? <Card><p className="notice bad" role="alert">{error}</p></Card> : detail && detail.run.id === selected ? <Detail key={selected} detail={detail} busy={busy} command={command} />
-        : <Card>{selected ? <p className="muted">Carregando…</p> : <Empty title="Nenhuma execução ainda">Crie a primeira para ver o fluxo completo: plano, implementação, testes, revisão e aprovação.</Empty>}</Card>}
-    </div>
-    {creating && <NewRun onClose={() => setCreating(false)} />}
-  </>;
+  }, [id, summary?.version, summary?.working, summary?.working ? state.now : 0]);
+  const command = (action: string, body: unknown, done?: string) => act(async () => setDetail(await api<RunDetail>(`runs/${id}/${action}`, body)), done);
+  return !id ? <RunList /> : error ? <p className="notice bad" role="alert">{error}</p> : detail && detail.run.id === id ? <Detail key={id} detail={detail} busy={busy} command={command} /> : <Skeleton rows={4} />;
 }
 
 function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; command: (action: string, body: unknown, done?: string) => Promise<boolean> }) {
@@ -182,9 +167,8 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
   const [all, setAll] = useState(false);
   const [point, setPoint] = useState("");
   const [report, setReport] = useState("");
-  // Until the person picks a tab, the one that matters now: the result when it is ready, the conversation before that.
-  const [picked, setTab] = useState<"changes" | "answers" | "events" | "details" | null>(null);
-  const tab = picked ?? (run.mode !== "real" ? "events" : run.candidate && run.candidate !== run.baseCommit && run.state !== "BLOCKED" ? "changes" : "answers");
+  // The part about the result opens by itself when there is a result to look at.
+  const result = run.mode === "real" && !!run.candidate && run.candidate !== run.baseCommit && run.state !== "BLOCKED";
   const real = run.mode === "real";
   const { working, outputs } = detail;
   const forChecks = run.state === "AWAITING_APPROVAL" && run.snapshot.workflow.nodes.find(n => n.id === run.node)?.kind === "gate";
@@ -214,7 +198,6 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
   /** The answers given in one decision: everything said since the previous one of the same kind. */
   const answersOf = (index: number) => { const since = decisions.slice(0, index).findLast(d => d.kind === "answers")?.at ?? 0; return (detail.messages ?? []).filter(m => m.author === "voce" && m.question && m.at > since && m.at <= decisions[index]!.at); };
   const openReport = () => { setDialog("report"); setReport(""); api<{ markdown: string }>(`runs/${run.id}/report`).then(r => setReport(r.markdown), e => setReport(e.message)); };
-  const nova = isNew();
   const branchLine = <p className="muted">{run.snapshot.module && <><b>Módulo {run.snapshot.module.name}</b> · </>}{merges.length ? <>Branch <code>{run.branch}</code></> : frozen.length ? "Cópia das pastas do projeto" : "Cópia da pasta do projeto"}{detail.used && ` · ${thousands(detail.used.tokens)} tokens · ${duration(detail.used.ms)} de trabalho`} · US$ {cost.toFixed(2)} de referência{!!uncounted.length && `, sem contar ${listed(uncounted)}`}</p>;
   const controls = isLive(run) && run.pace && <div className="controls"><PacePicker value={run.pace} disabled={busy} decisions={decisionsOf(run.snapshot.workflow, real && !!run.snapshot.checks?.some(c => !c.endsWith("harness:documentos")))} onChange={pace => void command("control", { pace })} />
       <Limits key={`${run.maxMinutes} ${run.maxTokens}`} run={run} busy={busy} save={body => void command("control", body, "Limites atualizados.")} /></div>;
@@ -228,11 +211,8 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
       <details><summary>Etapas e tentativas</summary><div className="scroll"><table className="list"><thead><tr><th>Etapa</th><th>Resultado</th><th>Tentativas</th></tr></thead><tbody>{stages.map(s => <tr key={s.id}><td><b>{s.name}</b><small>rodada {s.visit}{s.provider ? ` · ${PROVIDER[s.provider] ?? "Seu computador"}${real ? "" : " (simulado)"}` : ""}</small></td><td><StateBadge of={s.state} map={STAGE_STATE} /></td><td>{attempts.filter(a => a.stageId === s.id).length || "nenhuma"}</td></tr>)}</tbody></table></div></details>
       <details><summary>Versões usadas</summary><p className="muted">Como estava cada coisa quando esta execução foi criada. O que você mudar depois vale para as próximas.</p><ul className="plain repos">{run.snapshot.agents.map(a => <li key={a.id}><b>{a.name}</b><small>agente · versão {a.version}</small></li>)}{run.snapshot.skills.map(s => <li key={s.id}><b>{state.skills.find(k => k.id === s.id)?.body.name ?? s.id}</b><small>skill · versão {s.version}</small></li>)}{run.snapshot.context.map(c => <li key={c.name}><b>{c.name}</b><small title={c.digest}>documento lido do projeto</small></li>)}</ul></details>
       {run.workspace && <section><h3>Cópia de trabalho</h3><p className="muted">As IAs trabalham aqui. A pasta do seu projeto só muda quando você decidir.</p><small className="path">{run.workspace}</small></section>}</div>;
-  return <section className={nova ? "run-page" : "card run"}>
-    {nova ? <header className="run-head"><Mark project={{ id: run.projectId, name: projectName(state.projects, run.projectId) }} size="mid" /><div className="grow"><h1>{run.title}</h1><p className="muted"><button className="link" onClick={() => go(`projetos/${run.projectId}`)}>{projectName(state.projects, run.projectId)}</button> · {run.id}{run.startedAt ? ` · ${duration((run.finishedAt ?? state.now) - run.startedAt)}` : ""}</p></div><span className="row">{!real && <Badge tone="warn">Simulação</Badge>}{working ? <Badge tone="info">{detail.talking ? "Respondendo…" : "Trabalhando…"}</Badge> : <StateBadge of={run.state} />}</span></header>
-      : <header className="run-head"><div><h2>{run.id} / {run.title}</h2><p className="muted">{run.snapshot.workflow.name} v{run.snapshot.workflowVersion} · <button className="link" onClick={() => go(`projetos/${run.projectId}`)}>{projectName(state.projects, run.projectId)}</button>
-      {run.startedAt ? ` · iniciada às ${clockTime(run.startedAt)} · ${duration((run.finishedAt ?? state.now) - run.startedAt)}` : " · não iniciada"}</p></div><span className="row">{!real && <Badge tone="warn">Simulação</Badge>}{working ? <Badge tone="info">{detail.talking ? "Respondendo…" : "Trabalhando…"}</Badge> : <StateBadge of={run.state} />}</span></header>}
-    {!nova && run.branch && branchLine}
+  return <section className="run-page">
+    <header className="run-head"><Mark project={{ id: run.projectId, name: projectName(state.projects, run.projectId) }} size="mid" /><div className="grow"><h1>{run.title}</h1><p className="muted"><button className="link" onClick={() => go(`projetos/${run.projectId}`)}>{projectName(state.projects, run.projectId)}</button> · {run.id} · {run.snapshot.workflow.name} v{run.snapshot.workflowVersion}{run.startedAt ? ` · ${duration((run.finishedAt ?? state.now) - run.startedAt)}` : ""}</p></div><span className="row">{!real && <Badge tone="warn">Simulação</Badge>}{working ? <Badge tone="info">{detail.talking ? "Respondendo…" : "Trabalhando…"}</Badge> : <StateBadge of={run.state} />}</span></header>
     <Steps detail={detail} />
     {!!frozen.length && <p className="muted">Altera: {frozen.filter(p => p.write).map(p => p.slug).join(", ")}{frozen.some(p => !p.write) && ` · Só leitura: ${frozen.filter(p => !p.write).map(p => p.slug).join(", ")}`}</p>}
     {real && run.state === "COMPLETED" && !!merges.length && <p className="notice info">Para aproveitar o resultado, rode <code>git merge {run.branch}</code> em {merges.map((m, i) => <span key={m}>{i ? " e em " : ""}<code>{m}</code></span>)}.</p>}
@@ -251,7 +231,6 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
       : run.state === "BLOCKED" && !questions.length && <section className="decision"><div><h3>Retomar a execução</h3><Select label="Retomar de" value={point} onChange={setPoint} options={[["", run.resumeNode ? `Recomendado: ${name(run.resumeNode)}` : "Escolha um checkpoint"], ...points.map(c => [String(c.sequence), `${cp(c.sequence)} · ${name(c.nextNode)}`] as const)]} /></div>
         <div className="row"><button className="primary" disabled={busy || !target} onClick={() => setDialog("resume")}>Verificar e retomar</button></div></section>}
     {checkpoints.some(c => !c.intact) && <p className="notice bad">Um checkpoint foi alterado fora do Primorion.</p>}
-    {!nova && controls}
     <div className="row toolbar">
       {working && detail.talking && <button className="danger" onClick={() => void command("stop", {}, "Interrompendo a resposta.")}>Interromper a resposta</button>}
       {working && !detail.talking && <><span className="muted">{PROVIDER[stages.at(-1)?.provider ?? ""] ?? "O agente"} está trabalhando. Pode levar vários minutos; você pode sair desta tela.</span><button className="danger" onClick={() => void command("stop", {}, "Interrompendo e desfazendo a etapa incompleta.")}>Interromper agora</button></>}
@@ -260,13 +239,11 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
       <button className="ghost" onClick={openReport}>Relatório</button>
       {isLive(run) && !working && <button className="ghost bad" disabled={busy || run.uncertain} title={run.uncertain ? "Reconcilie o efeito incerto antes" : undefined} onClick={() => setDialog("cancel")}>Cancelar execução</button>}
     </div>
-    {nova ? <>
       {real && <Part title="Conversa" start><div className="run-talk">{answersView}</div></Part>}
-      {real && <Part title="O que mudou" note={tab === "changes" ? "Pronto para você conferir" : undefined} start={tab === "changes"}>{changesView}</Part>}
+      {real && <Part title="O que mudou" note={result ? "Pronto para você conferir" : undefined} start={result}>{changesView}</Part>}
       {controls && <Part title="Ritmo e limites" note={PACE[run.pace ?? "decisao"][0]}>{controls}</Part>}
       <Part title="Eventos" note={`${events.length} ${events.length === 1 ? "registro" : "registros"}`} start={!real}>{eventsView}</Part>
-      <Part title="Detalhes" note="O pedido, as decisões e as versões usadas">{run.branch && branchLine}{detailsView}</Part></>
-      : <><div className="tabs" role="tablist">{([...(real ? [["answers", "Conversa"], ["changes", "O que mudou"]] : []), ["events", "Eventos"], ["details", "Detalhes"]] as [typeof tab, string][]).map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>{tab === "changes" ? changesView : tab === "answers" ? answersView : tab === "events" ? eventsView : detailsView}</>}
+      <Part title="Detalhes" note="O pedido, as decisões e as versões usadas">{run.branch && branchLine}{detailsView}</Part>
     {(dialog === "approve" || dialog === "reject") && <ReasonDialog title={forChecks ? (dialog === "approve" ? "Autorizar as verificações desta versão?" : "Não autorizar as verificações?") : dialog === "approve" ? `Aprovar ${run.id}?` : `Negar ${run.id}?`} label="Motivo da decisão" confirm={forChecks ? (dialog === "approve" ? "Autorizar" : "Não autorizar") : dialog === "approve" ? "Aprovar" : "Negar"} danger={dialog === "reject"}
       body={dialog === "approve" ? (forChecks ? "Vale só para esta versão do código. Se o agente corrigir algo, você decide de novo." : "A decisão vale só para o resultado que está na tela.") : "A execução para e pode ser retomada depois."} onClose={() => setDialog(null)}
       onConfirm={reason => command("decide", { decision: dialog === "approve" ? "approved" : "rejected", reason, fingerprint: detail.fingerprint }, "Decisão registrada.").then(async ok => { if (ok && dialog === "approve" && (forChecks || forDesign)) await command("advance", {}); return ok; })} />}
@@ -287,8 +264,9 @@ function Detail({ detail, busy, command }: { detail: RunDetail; busy: boolean; c
 
 /** A part of the run that opens in place. What is closed is not loaded. */
 function Part({ title, note, start = false, children }: { title: string; note?: string | undefined; start?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(start);
-  return <section className="card part"><button className="part-head" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "down" : "right"} /><h2>{title}</h2>{note && <small>{note}</small>}</button>{open && <div className="part-body">{children}</div>}</section>;
+  // Until the person opens or closes it, it follows the run: the result opens when it arrives.
+  const [chosen, setChosen] = useState<boolean | null>(null), open = chosen ?? start;
+  return <section className="card part"><button className="part-head" aria-expanded={open} onClick={() => setChosen(!open)}><Icon name={open ? "down" : "right"} /><h2>{title}</h2>{note && <small>{note}</small>}</button>{open && <div className="part-body">{children}</div>}</section>;
 }
 
 function Limits({ run, busy, save }: { run: Run; busy: boolean; save: (body: { maxMinutes: number | null; maxTokens: number | null }) => void }) {

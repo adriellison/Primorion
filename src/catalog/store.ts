@@ -3,7 +3,9 @@ import { slugify } from "./parts.ts";
 import type { Agent, Skill } from "./registry.ts";
 import { AGENT_MODELS, SKILL_MODELS } from "./templates.ts";
 
-type Common = Readonly<{ id: string; title: string; summary: string; icon: "shield" | "rocket" | "pen" | "eye" | "motion" | "check" | "data" | "speed" | "book" }>;
+/** What a person looks for, whatever the kind of the item. */
+export const AREAS = { design: "Telas e uso", testes: "Testes", seguranca: "Segurança", banco: "Banco de dados", desempenho: "Desempenho", documentacao: "Documentação", publicar: "Publicação" } as const;
+type Common = Readonly<{ id: string; area: keyof typeof AREAS; title: string; summary: string; icon: "shield" | "rocket" | "pen" | "eye" | "motion" | "check" | "data" | "speed" | "book" }>;
 export type StoreItem = Common & (Readonly<{ kind: "agent"; body: Agent }> | Readonly<{ kind: "skill"; body: Skill; suits: readonly string[] }>);
 
 const reviewer = (name: string, role: string, skills: string[], instructions: string): Agent => ({
@@ -89,28 +91,28 @@ O que nunca pode acontecer fica no banco também: único, obrigatório, ligaçã
 Diga o que foi conferido com dados e o que foi só lido.`);
 
 export const STORE: readonly StoreItem[] = [
-  { id: "olhar-de-quem-usa", kind: "agent", icon: "eye", title: "Olhar de quem usa", summary: "Percorre as telas como quem usa pela primeira vez e aponta o que confunde.", body: model("Olhar de quem usa") },
-  { id: "seguranca", kind: "agent", icon: "shield", title: "Segurança", summary: "Procura, no código, por onde alguém entraria sem permissão.", body: model("Segurança") },
-  { id: "pronto-para-publicar", kind: "agent", icon: "rocket", title: "Pronto para publicar", summary: "Confere funcionamento, dados pessoais e leis antes de colocar no ar.", body: model("Pronto para publicar") },
-  { id: "design", kind: "agent", icon: "pen", title: "Design", summary: "Desenha as telas antes de a IA programar, para você aprovar.", body: model("Design") },
-  { id: "cuidado-com-o-banco", kind: "agent", icon: "data", title: "Cuidado com o banco", summary: "Revisa tabelas, migrações e consultas antes que elas toquem nos dados.", body: reviewer("Cuidado com o banco", "Revisor de banco de dados", ["banco-sem-susto"], `Revise só o que a mudança faz com o banco de dados. Siga a skill "Banco sem susto". Se a mudança não toca em banco, diga isso e termine.
+  { id: "olhar-de-quem-usa", kind: "agent", area: "design", icon: "eye", title: "Olhar de quem usa", summary: "Percorre as telas como quem usa pela primeira vez e aponta o que confunde.", body: model("Olhar de quem usa") },
+  { id: "seguranca", kind: "agent", area: "seguranca", icon: "shield", title: "Segurança", summary: "Procura, no código, por onde alguém entraria sem permissão.", body: model("Segurança") },
+  { id: "pronto-para-publicar", kind: "agent", area: "publicar", icon: "rocket", title: "Pronto para publicar", summary: "Confere funcionamento, dados pessoais e leis antes de colocar no ar.", body: model("Pronto para publicar") },
+  { id: "design", kind: "agent", area: "design", icon: "pen", title: "Design", summary: "Desenha as telas antes de a IA programar, para você aprovar.", body: model("Design") },
+  { id: "cuidado-com-o-banco", kind: "agent", area: "banco", icon: "data", title: "Cuidado com o banco", summary: "Revisa tabelas, migrações e consultas antes que elas toquem nos dados.", body: reviewer("Cuidado com o banco", "Revisor de banco de dados", ["banco-sem-susto"], `Revise só o que a mudança faz com o banco de dados. Siga a skill "Banco sem susto". Se a mudança não toca em banco, diga isso e termine.
 
 Não rode comandos em banco nenhum e não peça senha ou endereço de conexão: trabalhe lendo o código. Em cada achado, diga o arquivo e a linha, em que situação dá errado, com que quantidade de dados, e o conserto. É bloqueante o que perde dado, mostra dado de outra pessoa ou para o programa durante a troca de versão.`) },
-  { id: "cacador-de-lentidao", kind: "agent", icon: "speed", title: "Caçador de lentidão", summary: "Acha o que vai ficar lento quando houver mais gente e mais dados.", body: reviewer("Caçador de lentidão", "Revisor de desempenho", [], `Procure, na mudança e no que ela chama, o que fica lento com mais dados ou mais gente.
+  { id: "cacador-de-lentidao", kind: "agent", area: "desempenho", icon: "speed", title: "Caçador de lentidão", summary: "Acha o que vai ficar lento quando houver mais gente e mais dados.", body: reviewer("Caçador de lentidão", "Revisor de desempenho", [], `Procure, na mudança e no que ela chama, o que fica lento com mais dados ou mais gente.
 
 1. Siga o caminho que a pessoa percorre e veja o que ela espera em cada passo.
 2. Procure: consulta ou chamada externa dentro de laço, lista inteira na memória, trabalho repetido que poderia ser guardado, arquivo grande enviado sem necessidade, tela que redesenha tudo e espera que poderia acontecer ao mesmo tempo.
 3. Para cada achado, estime com números: quantas vezes acontece com 10, 1.000 e 100.000 itens.
 
 Não rode testes de carga e não invente medições: diga o que é conta e o que é suspeita. Não peça otimização onde a quantidade é pequena e vai continuar pequena. É bloqueante só o que trava ou derruba o programa no uso previsto. Prefira o conserto mais simples, e diga o que ele complica.`) },
-  { id: "documentacao-em-dia", kind: "agent", icon: "book", title: "Documentação em dia", summary: "Compara os documentos com o código e mostra o que ficou velho.", body: reviewer("Documentação em dia", "Revisor de documentação", ["documentar-projeto"], `Compare o README e os outros documentos do projeto com o que o código faz depois desta mudança. Siga a skill "Documentar um projeto" para saber o que cada documento precisa responder.
+  { id: "documentacao-em-dia", kind: "agent", area: "documentacao", icon: "book", title: "Documentação em dia", summary: "Compara os documentos com o código e mostra o que ficou velho.", body: reviewer("Documentação em dia", "Revisor de documentação", ["documentar-projeto"], `Compare o README e os outros documentos do projeto com o que o código faz depois desta mudança. Siga a skill "Documentar um projeto" para saber o que cada documento precisa responder.
 
 Relate só diferenças reais: comando que não existe mais, configuração nova sem explicação, passo que falta, versão errada. Em cada uma, diga o documento, o trecho e o texto pronto para trocar. É bloqueante o que impede alguém de instalar, abrir ou usar o programa. Não peça texto novo onde o que existe já basta.`) },
-  { id: "detalhes-de-uso", kind: "skill", icon: "eye", title: "Detalhes de uso", summary: "Confere se uma tela se explica sozinha: nomes, botões, avisos e erros.", suits: ["Design", "Engenharia", "Revisão"], body: ready("detalhes-de-uso") },
-  { id: "animacao-de-interface", kind: "skill", icon: "motion", title: "Animação de interface", summary: "Quando animar, por quanto tempo e quando não animar.", suits: ["Design", "Engenharia"], body: ready("animacao-de-interface") },
-  { id: "testes-que-pegam-erro", kind: "skill", icon: "check", title: "Testes que pegam erro", summary: "Testes que falham quando o programa quebra, e não só para aumentar a conta.", suits: ["Engenharia", "Qualidade"], body: TESTS },
-  { id: "documentar-projeto", kind: "skill", icon: "book", title: "Documentar um projeto", summary: "README e documentos escritos a partir do que o código faz de verdade.", suits: ["Engenharia", "Revisão"], body: DOCS },
-  { id: "banco-sem-susto", kind: "skill", icon: "data", title: "Banco sem susto", summary: "Mudanças no banco de dados sem perder nem expor informação.", suits: ["Engenharia", "Revisão"], body: QUERIES },
+  { id: "detalhes-de-uso", kind: "skill", area: "design", icon: "eye", title: "Detalhes de uso", summary: "Confere se uma tela se explica sozinha: nomes, botões, avisos e erros.", suits: ["Design", "Engenharia", "Revisão"], body: ready("detalhes-de-uso") },
+  { id: "animacao-de-interface", kind: "skill", area: "design", icon: "motion", title: "Animação de interface", summary: "Quando animar, por quanto tempo e quando não animar.", suits: ["Design", "Engenharia"], body: ready("animacao-de-interface") },
+  { id: "testes-que-pegam-erro", kind: "skill", area: "testes", icon: "check", title: "Testes que pegam erro", summary: "Testes que falham quando o programa quebra, e não só para aumentar a conta.", suits: ["Engenharia", "Qualidade"], body: TESTS },
+  { id: "documentar-projeto", kind: "skill", area: "documentacao", icon: "book", title: "Documentar um projeto", summary: "README e documentos escritos a partir do que o código faz de verdade.", suits: ["Engenharia", "Revisão"], body: DOCS },
+  { id: "banco-sem-susto", kind: "skill", area: "banco", icon: "data", title: "Banco sem susto", summary: "Mudanças no banco de dados sem perder nem expor informação.", suits: ["Engenharia", "Revisão"], body: QUERIES },
 ];
 /** An item is recognised by its name, so what the operator already had, or renamed nothing in, counts as installed. */
 export const installed = <T extends Readonly<{ id: string; body: Readonly<{ name: string }> }>>(item: StoreItem, has: readonly T[]) => has.find(x => slugify(x.body.name) === slugify(item.body.name));

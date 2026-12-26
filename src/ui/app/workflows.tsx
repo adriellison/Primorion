@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { api, type Workflow, type WorkflowProblem } from "./api.ts";
+import { api, type WorkflowProblem } from "./api.ts";
 import { useDraft } from "./catalog.tsx";
 import { canSwitchOff, DEFAULT_WORKFLOW, type EdgeCondition, type NodeKind, type WorkflowNode } from "../../workflows/definition.ts";
 import { Badge, Card, Empty, Head, Input, Select, useApp } from "./ui.tsx";
@@ -110,7 +110,7 @@ export function Workflows({ id }: { id?: string }) {
   const add = () => {
     let n = draft.nodes.length + 1;
     while (draft.nodes.some(x => x.id === `no-${n}`)) n++;
-    const created: WorkflowNode = { id: `no-${n}`, name: "Nova etapa", kind: "agent", description: "", agentId: state.agents[0]?.id ?? null, timeoutS: 120, retries: 0, x: 20, y: place(Math.max(...draft.nodes.map(x => x.y), 0) + H + 60) };
+    const created: WorkflowNode = { id: `no-${n}`, name: "Novo componente", kind: "agent", description: "", agentId: state.agents[0]?.id ?? null, timeoutS: 120, retries: 0, x: 20, y: place(Math.max(...draft.nodes.map(x => x.y), 0) + H + 60) };
     set({ nodes: [...draft.nodes, created] });
     setSelected(created.id);
     reveal(created);
@@ -123,15 +123,15 @@ export function Workflows({ id }: { id?: string }) {
   const needsAgent = node && ["agent", "gate", "review"].includes(node.kind);
   const targets = (from: string) => [["", "Sem saída"] as const, ...draft.nodes.filter(n => n.id !== from).map(n => [n.id, n.name] as const)];
   return <>
-    <Head title="Fluxos" sub="A ordem das etapas de uma execução: quem faz o quê e para onde vai se passar ou falhar. Cada projeto escolhe o seu em Configurar.">
+    <Head title="Fluxos" sub="Os componentes de uma execução, na ordem: quem faz o quê e para onde vai se passar ou falhar. Cada projeto escolhe o seu em Configurar.">
       <button className="ghost" disabled={!dirty} onClick={discard}>Descartar</button><button className="secondary" onClick={() => go("workflows/novo")}>+ Novo</button>
       <button className="primary" disabled={busy || !problems || problems.length > 0 || (!dirty && !creating)} onClick={() => void save()}>Salvar versão</button></Head>
     {state.workflows.length > 1 && <nav className="pills" aria-label="Fluxos">{state.workflows.map(w => <button key={w.id} aria-current={w.id === current?.id} onClick={() => go(`workflows/${w.id}`)}>{w.body.name}</button>)}</nav>}
     <div className="grid main-side flow">
       <Card title={draft.name || "Sem nome"} action={<Badge tone={dirty || creating ? "warn" : "ok"}>{dirty || creating ? "Rascunho · não salvo" : `Versão ${current!.version} salva`}</Badge>}>
-        <fieldset className="phases"><legend>Etapas ligadas</legend>{phases.map(([title, nodes]) => <div key={title}><b>{title}</b>{nodes.map(n => <label key={n.id}><input type="checkbox" checked={!n.off} onChange={() => { setNode(n.id, { off: !n.off }); setSelected(n.id); }} /><span>{n.name}{who(n) && <small>{who(n)}</small>}</span></label>)}</div>)}</fieldset>
+        <fieldset className="phases"><legend>Componentes ligados</legend>{phases.map(([title, nodes]) => <div key={title}><b>{title}</b>{nodes.map(n => <label key={n.id}><input type="checkbox" checked={!n.off} onChange={() => { setNode(n.id, { off: !n.off }); setSelected(n.id); }} /><span>{n.name}{who(n) && <small>{who(n)}</small>}</span></label>)}</div>)}</fieldset>
         {OFF_NOTES.filter(([kind]) => draft.nodes.some(n => n.kind === kind && n.off) && !draft.nodes.some(n => n.kind === kind && !n.off)).map(([kind, text]) => <p key={kind} className="notice warn">{text}</p>)}
-        <div className="row toolbar"><button className="link" onClick={add}>+ Adicionar etapa</button><button className="link" aria-pressed={connecting !== false} onClick={() => setConnecting(connecting === false ? null : false)}>{connecting === false ? "Conectar" : connecting === null ? "Clique na origem" : "Clique no destino"}</button>
+        <div className="row toolbar"><button className="link" onClick={add}>+ Adicionar componente</button><button className="link" aria-pressed={connecting !== false} onClick={() => setConnecting(connecting === false ? null : false)}>{connecting === false ? "Conectar" : connecting === null ? "Clique na origem" : "Clique no destino"}</button>
           <span className="spacer" /><button className="link" onClick={fit}>Ver tudo</button><button className="icon" aria-label="Diminuir" onClick={() => zoom(-0.1)}>−</button><small>{Math.round(view.z * 100)}%</small><button className="icon" aria-label="Aumentar" onClick={() => zoom(0.1)}>+</button></div>
         <div className={`canvas ${panning ? "panning" : ""}`} ref={area} tabIndex={0} role="group" aria-label="Desenho do fluxo. Arraste o fundo ou use as setas para se mover." onPointerDown={grab} onPointerMove={pan} onPointerUp={release} onPointerCancel={release} onScroll={e => { e.currentTarget.scrollTo(0, 0); }}
           onKeyDown={e => { const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]; if (step && e.target === e.currentTarget) { e.preventDefault(); setView(v => ({ ...v, x: v.x + step[0]!, y: v.y + step[1]! })); } }}><div style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, transformOrigin: "0 0", position: "absolute" }}>
@@ -147,20 +147,20 @@ export function Workflows({ id }: { id?: string }) {
             onKeyDown={e => { const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key]; if (step) { e.preventDefault(); setNode(n.id, { x: place(n.x + step[0]!), y: place(n.y + step[1]!) }); } }}>
             <b>{n.name}</b><small>{n.off ? "Desligada" : n.kind === "retry" ? `Até ${n.retries} ${n.retries === 1 ? "tentativa" : "tentativas"}` : n.agentId ? state.agents.find(a => a.id === n.agentId)?.body.name ?? n.agentId : n.description || KIND[n.kind]}</small></button>)}
         </div></div>
-        <p className="muted">Arraste o fundo para se mover e uma etapa para mudá-la de lugar. Ctrl e a roda do mouse aproximam.</p>
+        <p className="muted">Arraste o fundo para se mover e um componente para mudá-lo de lugar. Ctrl e a roda do mouse aproximam.</p>
         <div className="validation"><h3>Conferência do fluxo</h3>{error ? <p className="notice bad">{error}</p> : !problems ? <Badge>Verificando…</Badge> : problems.length ? <ul>{problems.map((p, i) => <li key={i}>{p.nodeId ? <button className="link t-bad" onClick={() => setSelected(p.nodeId!)}>{p.message}</button> : <span className="t-bad">{p.message}</span>}</li>)}</ul> : <Badge tone="ok">Tudo certo com as etapas</Badge>}</div>
       </Card>
-      <Card title="Etapa escolhida e dados do fluxo">
+      <Card title="Componente escolhido e dados do fluxo">
         <Input label="Nome do fluxo" value={draft.name} onChange={name => set({ name })} max={80} /><Input label="Descrição" value={draft.description} onChange={description => set({ description })} max={300} />
-        <hr />{node ? <><Badge tone="info">Etapa: {node.name}</Badge><Input label="Nome da etapa" value={node.name} onChange={name => setNode(node.id, { name })} max={60} />
+        <hr />{node ? <><Badge tone="info">Componente: {node.name}</Badge><Input label="Nome do componente" value={node.name} onChange={name => setNode(node.id, { name })} max={60} />
           <Select label="O que ela faz" value={node.kind} onChange={kind => set({ nodes: draft.nodes.map(n => n.id === node.id ? { ...n, kind, agentId: ["agent", "gate", "review"].includes(kind) ? n.agentId ?? state.agents[0]?.id ?? null : null, retries: kind === "retry" ? n.retries || 2 : n.retries } : n), edges: draft.edges.filter(e => e.from !== node.id || EXITS[kind].includes(e.on)) })} options={Object.entries(KIND) as [NodeKind, string][]} />
           {needsAgent && <Select label="Quem faz" value={node.agentId ?? ""} onChange={agentId => setNode(node.id, { agentId: agentId || null })} options={[["", "Escolha"], ...state.agents.map(a => [a.id, a.body.name] as const)]} />}
-          {needsAgent && <Input label="Tempo máximo (segundos)" hint="Passou disso, a etapa é interrompida." type="number" value={String(node.timeoutS)} onChange={v => setNode(node.id, { timeoutS: Math.min(7200, Math.max(1, Math.trunc(Number(v)) || 1)) })} />}
+          {needsAgent && <Input label="Tempo máximo (segundos)" hint="Passou disso, ele é interrompido." type="number" value={String(node.timeoutS)} onChange={v => setNode(node.id, { timeoutS: Math.min(7200, Math.max(1, Math.trunc(Number(v)) || 1)) })} />}
           {node.kind === "retry" && <Input label="Quantas vezes corrigir antes de parar" type="number" value={String(node.retries)} onChange={v => setNode(node.id, { retries: Math.min(5, Math.max(0, Math.trunc(Number(v)) || 0)) })} />}
           {EXITS[node.kind].map(on => <Select key={on} label={{ success: "Se passar, vai para", failure: "Se falhar, vai para", human: "Se precisar da sua aprovação, vai para" }[on]} value={draft.edges.find(e => e.from === node.id && e.on === on)?.to ?? ""} onChange={to => setExit(node.id, on, to)} options={targets(node.id)} />)}
           <div className="row"><button className="secondary" disabled={draft.start === node.id} onClick={() => set({ start: node.id })}>{draft.start === node.id ? "É o início" : "Definir como início"}</button>
-            <button className="ghost bad" disabled={draft.start === node.id} onClick={() => { set({ nodes: draft.nodes.filter(n => n.id !== node.id), edges: draft.edges.filter(e => e.from !== node.id && e.to !== node.id) }); setSelected(draft.start); }}>Remover etapa</button></div></>
-          : <p className="muted">Clique em uma etapa do desenho.</p>}
+            <button className="ghost bad" disabled={draft.start === node.id} onClick={() => { set({ nodes: draft.nodes.filter(n => n.id !== node.id), edges: draft.edges.filter(e => e.from !== node.id && e.to !== node.id) }); setSelected(draft.start); }}>Remover componente</button></div></>
+          : <p className="muted">Clique em um componente do desenho.</p>}
       </Card>
     </div></>;
 }

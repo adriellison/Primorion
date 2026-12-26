@@ -3,6 +3,7 @@
  * and workflows. Every save creates an immutable revision; runs keep the
  * revisions they started with. Configuration never grants execution.
  */
+import { choosePiece, SHOWS } from "./seasons.ts";
 import { DESIGN_AGENT, SKILL_MODELS } from "./templates.ts";
 import { installed, needs, STORE } from "./store.ts";
 import { createHash, randomUUID } from "node:crypto";
@@ -380,7 +381,7 @@ export class Catalog {
 
   settings(): Record<string, string> {
     const saved = Object.fromEntries(this.db.prepare("SELECT key, value FROM settings").all().map(r => [String(r.key), String(r.value)]));
-    return { projectsRoot: "", theme: "system", density: "comfortable", pace: "decisao", opening: "window", updates: "avisar", off: "", approved: FIRST_APPROVED.join(","), closed: "", paused: "", ...saved };
+    return { projectsRoot: "", theme: "system", density: "comfortable", pace: "decisao", opening: "window", updates: "avisar", off: "", approved: FIRST_APPROVED.join(","), closed: "", paused: "", setup: "", season: "on", motion: "on", titleBar: "primorion", pieces: "", ...saved };
   }
   /** Only what was sent changes, so a tab opened earlier does not bring its old choices back. */
   saveSettings(input: unknown): Record<string, string> {
@@ -391,6 +392,14 @@ export class Catalog {
     if (v.density !== undefined) next.push(["density", choice(v.density, ["comfortable", "compact"] as const, "Densidade")]);
     if (v.pace !== undefined) next.push(["pace", choice(v.pace, ["etapa", "decisao", "fim"] as const, "Ritmo")]);
     if (v.opening !== undefined) next.push(["opening", choice(v.opening, ["window", "browser"] as const, "Onde abrir")]);
+    if (v.season !== undefined) next.push(["season", choice(v.season, ["on", "off"] as const, "Tema de época")]);
+    if (v.piece !== undefined) {
+      const p = record(v.piece, "Componente do tema"), pieces = choosePiece(this.settings(), text(p.theme, "Tema", 40), text(p.id, "Componente", 40, true), choice(p.show, SHOWS, "Como aparece"));
+      next.push(["pieces", pieces ?? invalid("Este tema não tem esse componente.")]);
+    }
+    if (v.titleBar !== undefined) next.push(["titleBar", choice(v.titleBar, ["primorion", "windows"] as const, "Barra da janela")]);
+    if (v.motion !== undefined) next.push(["motion", choice(v.motion, ["system", "on", "off"] as const, "Movimento na tela")]);
+    if (v.setup !== undefined) next.push(["setup", choice(v.setup, ["", "ia", "depois", "feita"] as const, "Primeira abertura")]);
     if (v.updates !== undefined) next.push(["updates", choice(v.updates, ["avisar", "baixar", "manual"] as const, "Atualizações")]);
     if (!next.length) invalid("Nenhuma preferência informada.");
     this.write(next);

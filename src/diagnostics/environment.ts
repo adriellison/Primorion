@@ -1,6 +1,6 @@
 /**
  * What is installed on this computer and whether it is good enough. Versions
- * come from fixed `--version` calls; nothing is installed or changed here.
+ * come from fixed `--version` calls. Installing is a click of the person, in a window they can see: `installer.ts`.
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -17,17 +17,21 @@ import { codexProbe, linuxPlaces, readProbe, wslTarget } from "../execution/code
 import { reducedEnvironment } from "../execution/supervisor/supervisor.ts";
 import { locateFigcraft } from "../integrations/figcraft/figcraft.ts";
 import { redactSecrets } from "../telemetry/secrets.ts";
+import { ADMIN, POWERSHELL, runSteps, TERMINAL, UBUNTU, windowsTerminal, type Step, type Terminal } from "./installer.ts";
+export type { Step };
 
 /** Without `essential` nothing starts; one `agent` is enough; the rest depends on the work. */
 export type ToolGroup = "essential" | "agent" | "local" | "recommended" | "helpful" | "project";
 type Tool = Readonly<{
   command: string; name: string; group: ToolGroup; purpose: string; site: string;
   args?: readonly string[]; minimum?: string; why?: string; update?: string; pack?: string; windowsOnly?: true;
+  /** Only works after the computer restarts. */
+  restart?: true;
+  /** The commands ask for a folder of the person: they are only shown. */
+  byHand?: true;
   /** Commands of the official page, in order. Without them, only the page is offered. */
   install?: Readonly<{ windows?: readonly Step[]; linux?: readonly Step[] }>;
 }>;
-export type Step = Readonly<{ where: string; command: string; note?: string }>;
-const POWERSHELL = "PowerShell", ADMIN = "PowerShell como administrador", TERMINAL = "Terminal", UBUNTU = "Terminal do Ubuntu";
 /** On Windows, Codex works in the Linux of WSL. Its own page installs it this way. */
 const CODEX_WSL: readonly Step[] = [
   { where: UBUNTU, command: "sudo apt update && sudo apt install -y bubblewrap curl", note: "O bubblewrap é o que prende o Codex à pasta de trabalho. Pede a sua senha do Ubuntu." },
@@ -57,17 +61,17 @@ const dockerAccess = (linux: string): readonly Step[] => [
 const TOOLS: readonly Tool[] = [
   { command: "node", name: "Node.js", group: "essential", purpose: "É o que faz o Primorion rodar.", site: "https://nodejs.org/en/download", minimum: "22.18.0", why: "O Primorion não abre em versões anteriores.", install: { windows: [{ where: POWERSHELL, command: "winget install OpenJS.NodeJS.LTS", note: "Atalho pelo instalador do Windows. Na página oficial há também o instalador para baixar." }] } },
   { command: "git", name: "Git", group: "essential", purpose: "Guarda cada versão do trabalho e mostra o que mudou.", site: "https://git-scm.com/downloads", minimum: "2.45.1", why: "Versões anteriores têm uma falha grave ao clonar repositórios (CVE-2024-32002).", install: { windows: [{ where: POWERSHELL, command: "winget install --id Git.Git -e --source winget" }], linux: [{ where: TERMINAL, command: "sudo apt update" }, { where: TERMINAL, command: "sudo apt install git" }] } },
-  { command: "claude", name: "Claude Code", group: "agent", purpose: "IA da Anthropic. Planeja, escreve e revisa.", site: "https://code.claude.com/docs/en/setup", update: "claude update", pack: "@anthropic-ai/claude-code", install: { windows: [{ where: POWERSHELL, command: "irm https://claude.ai/install.ps1 | iex" }, { where: POWERSHELL, command: "claude", note: "Na primeira vez, abre o navegador para você entrar na conta." }], linux: [{ where: TERMINAL, command: "curl -fsSL https://claude.ai/install.sh | bash" }, { where: TERMINAL, command: "claude", note: "Na primeira vez, abre o navegador para você entrar na conta." }] } },
+  { command: "claude", name: "Claude Code", group: "agent", purpose: "IA da Anthropic. Planeja, escreve e revisa.", site: "https://code.claude.com/docs/en/setup", update: "claude update", pack: "@anthropic-ai/claude-code", install: { windows: [{ where: POWERSHELL, command: "irm https://claude.ai/install.ps1 | iex" }, { where: POWERSHELL, command: "claude auth login", note: "Abre o navegador para você entrar na conta." }], linux: [{ where: TERMINAL, command: "curl -fsSL https://claude.ai/install.sh | bash" }, { where: TERMINAL, command: "claude auth login", note: "Abre o navegador para você entrar na conta." }] } },
   { command: "codex", name: "Codex", group: "agent", purpose: "IA da OpenAI. Planeja, escreve e revisa.", site: "https://developers.openai.com/codex/cli", update: "npm install -g @openai/codex@latest", pack: "@openai/codex", install: { windows: CODEX_WSL, linux: [{ where: TERMINAL, command: "npm install -g @openai/codex" }, { where: TERMINAL, command: "codex login", note: "Abre o navegador para você entrar na conta." }] } },
   { command: "agy", name: "Gemini", group: "agent", purpose: "IA do Google, pelo Antigravity CLI. Planeja, escreve e revisa.", site: "https://antigravity.google/docs/cli/overview", update: "agy update", install: { windows: GEMINI, linux: GEMINI } },
   { command: "opencode", name: "opencode", group: "agent", purpose: "Agente com modelos gratuitos, sem conta. Planeja, escreve e revisa.", site: "https://opencode.ai/docs", update: "opencode upgrade", install: { windows: OPENCODE, linux: OPENCODE } },
   { command: "ollama", name: "Ollama", group: "local", purpose: "Roda modelos de IA no seu próprio computador, sem conta e sem enviar o código para fora.", site: "https://ollama.com/download", install: { linux: [{ where: TERMINAL, command: "curl -fsSL https://ollama.com/install.sh | sh" }] } },
-  { command: "wsl", name: "WSL", group: "recommended", purpose: "Um Linux dentro do Windows. É onde o Docker roda.", site: "https://learn.microsoft.com/windows/wsl/install", update: "wsl --update", windowsOnly: true, install: { windows: [{ where: ADMIN, command: "wsl --install", note: "Instala o WSL e o Ubuntu. Depois, reinicie o computador." }] } },
+  { command: "wsl", name: "WSL", group: "recommended", purpose: "Um Linux dentro do Windows. É onde o Docker roda.", site: "https://learn.microsoft.com/windows/wsl/install", update: "wsl --update", windowsOnly: true, restart: true, install: { windows: [{ where: ADMIN, command: "wsl --install", note: "Instala o WSL e o Ubuntu. Depois, reinicie o computador." }] } },
   { command: "docker", name: "Docker", group: "recommended", purpose: "Cria um computador Linux descartável. Vai rodar os testes sem tocar no seu.", site: "https://docs.docker.com/engine/install/ubuntu/", install: { windows: DOCKER, linux: DOCKER } },
-  { command: "WindowsSandbox", name: "Windows Sandbox", group: "recommended", purpose: "Um Windows descartável. Vai testar scripts que mexem no próprio Windows.", site: "https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/", args: [], windowsOnly: true, install: { windows: [{ where: ADMIN, command: 'Enable-WindowsOptionalFeature -FeatureName "Containers-DisposableClientVM" -All -Online', note: "Já vem no Windows; isto só ativa. Reinicie quando ele pedir. Precisa de Windows Pro ou Enterprise e virtualização ligada na BIOS." }] } },
+  { command: "WindowsSandbox", name: "Windows Sandbox", group: "recommended", purpose: "Um Windows descartável. Vai testar scripts que mexem no próprio Windows.", site: "https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/", args: [], windowsOnly: true, restart: true, install: { windows: [{ where: ADMIN, command: 'Enable-WindowsOptionalFeature -FeatureName "Containers-DisposableClientVM" -All -Online', note: "Já vem no Windows; isto só ativa. Reinicie quando ele pedir. Precisa de Windows Pro ou Enterprise e virtualização ligada na BIOS." }] } },
   { command: "dbflux", name: "DBFlux", group: "helpful", purpose: "Abre bancos de dados para você ver tabelas e fazer consultas.", site: "https://dbflux.dev/" },
   { command: "figcraft-cli", name: "FigCraft", group: "helpful", purpose: "Desenha telas. É onde a etapa de design do fluxo cria as telas do seu projeto.", site: "https://github.com/storytold/figcraft" },
-  { command: "playwright", name: "Playwright", group: "project", purpose: "Abre um navegador e testa as telas sozinho, como uma pessoa usaria.", site: "https://playwright.dev/docs/intro", args: [], install: { windows: [{ where: POWERSHELL, command: "npm init playwright@latest", note: "Rode dentro da pasta do seu projeto. Ele pergunta o que criar e baixa os navegadores de teste." }], linux: [{ where: TERMINAL, command: "npm init playwright@latest", note: "Rode dentro da pasta do seu projeto. Ele pergunta o que criar e baixa os navegadores de teste." }] } },
+  { command: "playwright", name: "Playwright", group: "project", purpose: "Abre um navegador e testa as telas sozinho, como uma pessoa usaria.", site: "https://playwright.dev/docs/intro", args: [], byHand: true, install: { windows: [{ where: POWERSHELL, command: "npm init playwright@latest", note: "Rode dentro da pasta do seu projeto. Ele pergunta o que criar e baixa os navegadores de teste." }], linux: [{ where: TERMINAL, command: "npm init playwright@latest", note: "Rode dentro da pasta do seu projeto. Ele pergunta o que criar e baixa os navegadores de teste." }] } },
   { command: "npm", name: "npm", group: "project", purpose: "Projetos em JavaScript. Vem com o Node.js.", site: "https://nodejs.org/en/download", pack: "npm" },
   { command: "pnpm", name: "pnpm", group: "project", purpose: "Projetos em JavaScript que usam pnpm.", site: "https://pnpm.io/installation", pack: "pnpm", install: { windows: [{ where: POWERSHELL, command: "npm install -g pnpm@latest" }], linux: [{ where: TERMINAL, command: "npm install -g pnpm@latest" }] } },
   { command: "dotnet", name: ".NET", group: "project", purpose: "Projetos em C#.", site: "https://dotnet.microsoft.com/download", install: { windows: [{ where: POWERSHELL, command: "winget install Microsoft.DotNet.SDK.10" }] } },
@@ -135,6 +139,10 @@ const IN_LINUX: readonly string[] = ["codex", "agy", "opencode"];
 const keyOf = (command: string) => VERIFIABLE.find(v => COMMAND_OF[v] === command);
 type Tested = Readonly<{ ok: boolean; detail: string; at: number }>;
 type Verification = Readonly<{ tool: Verifiable; running: boolean; ok: boolean | null; lines: readonly string[]; at: number }>;
+export const INSTALL_KINDS = ["install", "update", "login", "fix"] as const;
+export type InstallKind = (typeof INSTALL_KINDS)[number];
+/** What the window is doing. `checking`: it ended, and the Primorion is looking whether the tool is really there. */
+type Installation = Readonly<{ tool: string; name: string; kind: InstallKind; state: "running" | "checking" | "done" | "failed"; step: number; steps: readonly Step[]; restart: boolean; detail: string; at: number }>;
 type Release = Readonly<{ version: string; security: boolean }>;
 type Real = Availability & Readonly<{ claude: Availability; codex: Availability; gemini: Availability; opencode: Availability }>;
 type Hardware = Readonly<{ memoryGb: number; processor: string; cores: number; card: Readonly<{ name: string; memoryGb: number }> | null }>;
@@ -165,7 +173,7 @@ const versionIn = (text: string) => /\d+\.\d+(?:\.\d+)?(?:\.windows\.\d+|\.\d+)*
 type Distro = Readonly<{ name: string; standard: boolean; running: boolean; wsl: string; system: string | null }>;
 type System = "Windows" | "Linux" | "macOS";
 type Seen = Readonly<{ file: string; version: string | null }>;
-type Options = Readonly<{ platform?: NodeJS.Platform; clock: () => number; programs: () => Readonly<Record<Verifiable, string | null>>; scripts?: Readonly<Record<Verifiable, string>>; fetch?: typeof fetch; /** “Parar os agentes” is on: no program starts and nothing is asked on the internet. */ paused?: () => boolean }>;
+type Options = Readonly<{ platform?: NodeJS.Platform; clock: () => number; programs: () => Readonly<Record<Verifiable, string | null>>; scripts?: Readonly<Record<Verifiable, string>>; fetch?: typeof fetch; /** “Parar os agentes” is on: no program starts and nothing is asked on the internet. */ paused?: () => boolean; /** Null: this computer cannot open the window, so the commands are only shown. */ terminal?: Terminal | null }>;
 const script = (name: string) => fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url));
 
 export class Environment {
@@ -189,11 +197,13 @@ export class Environment {
   private child: ChildProcess | null = null;
   private verification: Verification | null = null;
   private hardware: Hardware | null = null;
+  private installation: Installation | null = null;
+  private readonly terminal: Terminal | null;
   private winget = false;
   private refused = false;
   private checkedAt: number | null = null;
   private releasesAt: number | null = null;
-  constructor(options: Options) { this.options = options; this.windows = (options.platform ?? process.platform) === "win32"; }
+  constructor(options: Options) { this.options = options; this.windows = (options.platform ?? process.platform) === "win32"; this.terminal = options.terminal !== undefined ? options.terminal : this.windows ? windowsTerminal : null; }
 
   /** The only door for anything that starts a program or goes to the internet. */
   private start<T>(job: () => Promise<T>): Promise<T> {
@@ -370,6 +380,56 @@ export class Environment {
     return this.verification!;
   }
 
+  /** The steps of one click. Empty: this tool has none here, and the page only shows its site. */
+  private plan(tool: Tool, kind: InstallKind): readonly Step[] {
+    if (tool.byHand) return [];
+    const steps = this.steps(tool), there = this.windows && IN_LINUX.includes(tool.command);
+    if (kind === "login") return steps.filter(s => / login$/.test(s.command));
+    if (kind === "fix") return tool.command === "docker" && this.refused ? dockerAccess(this.windows ? this.standard() : "") : [];
+    if (kind === "install") return steps;
+    const command = this.updateOf(tool);
+    return command ? [{ where: there ? UBUNTU : this.windows ? POWERSHELL : TERMINAL, command }] : [];
+  }
+  private updateOf(tool: Tool): string | null {
+    return this.windows && IN_LINUX.includes(tool.command) ? tool.command === "opencode" ? tool.update! : `${tool.command} update` : tool.update ?? null;
+  }
+  /** Opens the window and follows it. What decides at the end is finding the tool, not what the window said. */
+  install(command: string, kind: InstallKind): void {
+    const tool = TOOLS.find(t => t.command === command);
+    if (!tool) throw new Error("O Primorion não conhece esta ferramenta.");
+    if (this.closed || this.options.paused?.()) throw new Interrupted();
+    if (!this.terminal) throw new Error("Neste computador o Primorion não abre o terminal. Copie os comandos e rode você mesmo.");
+    if (this.installation && ["running", "checking"].includes(this.installation.state)) throw new Error(`Espere terminar: ${this.installation.name}.`);
+    const steps = this.plan(tool, kind), inLinux = steps.some(s => s.where === UBUNTU);
+    if (!steps.length) throw new Error(`O ${tool.name} não tem como ser instalado por aqui. Use o site oficial.`);
+    if (inLinux && this.wsl.state === "none") throw new Error(`O ${tool.name} roda no Linux do Windows (WSL). Instale o WSL primeiro.`);
+    const title = { install: "Instalar", update: "Atualizar", login: "Entrar na conta:", fix: "Resolver:" }[kind];
+    const put = (patch: Partial<Installation>) => { this.installation = { ...this.installation!, ...patch }; };
+    this.installation = { tool: command, name: tool.name, kind, state: "running", step: 1, steps, restart: !!tool.restart, detail: "", at: this.options.clock() };
+    void runSteps(this.terminal, `${title} ${tool.name} | Primorion`, steps, this.standard(), step => put({ step })).then(async ended => {
+      if (this.closed) return;
+      put({ state: "checking", step: steps.length });
+      await this.freshPath();
+      if (this.checking) await this.checking.catch(() => {});
+      await this.check(inLinux);
+      const there = this.found.has(command) || this.inside.has(command), key = keyOf(command) ?? (command === "docker" ? "docker" as const : null);
+      const test = key && there ? await this.test(key) : null;
+      if (!there) return put({ state: "failed", detail: ended ? `Os comandos terminaram, mas não encontrei o ${tool.name}. Se ele pedir, reinicie o computador e clique em “Verificar de novo”.` : `A instalação do ${tool.name} não terminou. Leia a mensagem na janela que abriu e tente de novo.` });
+      if (!ended && (kind !== "install" || test?.ok === false)) return put({ state: "failed", detail: test?.ok === false ? test.detail : "A janela foi fechada ou parou antes do fim." });
+      put({ state: "done", detail: tool.restart && kind === "install" ? "Reinicie o computador para terminar." : test?.detail ?? "" });
+    }).catch(error => put({ state: "failed", detail: error instanceof Interrupted ? "A instalação terminou, mas não conferi: está tudo parado." : "Não consegui abrir a janela do terminal. Copie os comandos e rode você mesmo." }));
+  }
+  /** A program that was just installed is only in the PATH of who opens afterwards. This is the one Windows has now. */
+  private async freshPath(): Promise<void> {
+    if (process.platform !== "win32") return;
+    const powershell = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const output = await run(powershell, ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Environment]::GetEnvironmentVariable('Path','Machine'); [Environment]::GetEnvironmentVariable('Path','User')"], ENV(), 20_000, this.work.signal);
+    if (!output.ok) return;
+    const key = Object.keys(process.env).find(k => k.toUpperCase() === "PATH") ?? "Path", now = (process.env[key] ?? "").split(";");
+    const added = [...output.text.split(/[;\r\n]+/), path.join(homedir(), ".local", "bin")].map(p => p.trim()).filter(p => path.isAbsolute(p) && !now.some(n => n.toLowerCase() === p.toLowerCase()));
+    if (added.length) process.env[key] = [...now, ...new Set(added)].join(";");
+  }
+
   /** Asks the official sites for the newest versions. Only when the operator clicks: it is the only call to the internet here. */
   lookForUpdates(): Promise<void> { return this.start(() => this.search()); }
   private async search(): Promise<void> {
@@ -426,7 +486,9 @@ export class Environment {
       const found = [...(seen ? [place(here, seen)] : []), ...(linux ? [place("Linux", linux)] : [])], places = there ? found.reverse() : found;
       const main = there ? linux : seen;
       return {
-        command: tool.command, key: key ?? null, name: tool.name, group: tool.group, purpose: tool.purpose, site: tool.site, updateCommand: there ? tool.command === "opencode" ? tool.update! : `${tool.command} update` : tool.update ?? null, install: this.steps(tool),
+        command: tool.command, key: key ?? null, name: tool.name, group: tool.group, purpose: tool.purpose, site: tool.site, updateCommand: this.updateOf(tool), install: this.steps(tool),
+        /** What one click can do here. `needsLinux`: the Linux of Windows comes first. */
+        can: this.terminal ? INSTALL_KINDS.filter(kind => this.plan(tool, kind).length) : [], needsLinux: this.windows && !!this.checkedAt && this.wsl.state === "none" && this.steps(tool).some(s => s.where === UBUNTU), restart: !!tool.restart,
         /** What to run when the test found the problem and there is a known way out. */
         fix: tool.command === "docker" && this.refused ? dockerAccess(this.windows ? this.standard() : "") : [],
         minimum: tool.minimum ?? null, why: tool.why ?? "", version: main?.version ?? null,
@@ -451,7 +513,7 @@ export class Environment {
     const integrity = String(db.prepare("PRAGMA quick_check").get()!.quick_check);
     return {
       hardware: this.hardware, suggestion: this.hardware && suggestModel(this.hardware), checkedAt: this.checkedAt, checking: this.checking !== null, releasesAt: this.releasesAt, platform: `${process.platform} ${process.arch}`,
-      wsl: this.wsl, distros: this.distros, tools: this.tools(real), problems: this.problems(real), verification: this.verification, real,
+      wsl: this.wsl, distros: this.distros, tools: this.tools(real), problems: this.problems(real), verification: this.verification, installation: this.installation, installs: this.terminal !== null, real,
       database: { path: databasePath, integrity, sqlite: String(db.prepare("SELECT sqlite_version() AS v").get()!.v), schema: Number(db.prepare("PRAGMA user_version").get()!.user_version) },
     };
   }

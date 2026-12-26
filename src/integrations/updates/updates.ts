@@ -4,7 +4,7 @@
  * owner can make. Nothing unsigned, changed or older than the installed version is ever opened.
  */
 import { createHash, verify } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { git, gitBytes } from "../git/workspace.ts";
@@ -21,6 +21,8 @@ export type Update = Readonly<{
   installed: string; latest: string | null; notes: string; reason: string; checkedAt: number | null;
   /** Only corrections: the first two numbers are the ones already installed. */
   small: boolean;
+  /** Bytes that already arrived, while downloading. */
+  received?: number;
   /** The person chose to restart later. */
   later: boolean;
 }>;
@@ -41,7 +43,7 @@ export const gitSource = (repository = REPOSITORY): Source => ({
   tags: () => git(tmpdir(), [...slow, "ls-remote", "--tags", "--refs", repository, "instalador/v*"], quiet),
   fetch: async (version, folder) => {
     await git(folder, ["init", "--quiet", "--bare", "."]);
-    await git(folder, [...slow, "fetch", "--quiet", "--depth", "1", "--no-tags", repository, `refs/tags/instalador/v${version}:refs/heads/novo`], quiet);
+    await git(folder, [...slow, "-c", "fetch.unpackLimit=1", "fetch", "--quiet", "--depth", "1", "--no-tags", repository, `refs/tags/instalador/v${version}:refs/heads/novo`], quiet);
     const file = (name: string) => gitBytes(folder, ["cat-file", "blob", `novo:${name}`], {}, 200 * 1024 * 1024);
     return { installer: await file("instalador.exe"), signature: (await file("assinatura.txt")).toString("utf8").trim(), notes: (await file("novidades.md")).toString("utf8") };
   },
@@ -65,7 +67,12 @@ export class Updates {
     // What was downloaded for a version that is already installed has no more use.
     rmSync(options.folder, { recursive: true, force: true });
   }
-  status(): Update { return this.now; }
+  status(): Update { return this.now.state === "downloading" ? { ...this.now, received: this.received() } : this.now; }
+  /** Git keeps what arrived in a growing file. GitHub does not tell the total, so only this is shown. */
+  private received(): number {
+    const packs = path.join(this.o.folder, "baixando", "objects", "pack");
+    try { return readdirSync(packs).reduce((sum, name) => sum + statSync(path.join(packs, name)).size, 0); } catch { return 0; }
+  }
   private set(patch: Partial<Update>): void { this.now = { ...this.now, ...patch }; this.o.changed?.(this.now); }
   private file(): string { return path.join(this.o.folder, `Primorion_${this.now.latest}_x64-setup.exe`); }
 

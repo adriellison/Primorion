@@ -23,7 +23,8 @@ import { AIS } from "../catalog/ais.ts";
 import { chooseFolder, openIn, type OpenIn } from "../integrations/desktop.ts";
 import { workspaceFile } from "../integrations/workspace.ts";
 import { createBackup, MAX_BACKUP, restoreBackup } from "../catalog/backup.ts";
-import { Environment, Interrupted, type Testable, VERIFIABLE } from "../diagnostics/environment.ts";
+import { motionOf, sceneOf, scenesOf, seasonOf } from "../catalog/seasons.ts";
+import { Environment, Interrupted, INSTALL_KINDS, type Testable, VERIFIABLE } from "../diagnostics/environment.ts";
 import { isPlainFolder } from "../integrations/git/folder.ts";
 import { discoverMcps } from "../integrations/mcp/discover.ts";
 import { GitError, initializeRepository, inspectRepository } from "../integrations/git/workspace.ts";
@@ -146,11 +147,15 @@ export async function startServer(options: ServerOptions = {}) {
     const routes: readonly (readonly [string, RegExp, Handler])[] = [
       ["GET", /^\/api\/state$/, bootstrap],
       ["GET", /^\/api\/diagnostics$/, diagnosis],
-      ["POST", /^\/api\/diagnostics\/(check|updates|test|verify)$/, async ([action], input) => {
-        const { tool, linux } = record(await input(), "Diagnóstico");
+      ["POST", /^\/api\/diagnostics\/(check|updates|test|verify|install)$/, async ([action], input) => {
+        const { tool, linux, kind } = record(await input(), "Diagnóstico");
         if (action === "check") await environment.check(linux === true);
         else if (action === "updates") await environment.lookForUpdates().catch(e => { throw e instanceof Interrupted ? e : new HttpError(502, e.message); });
         else if (action === "test") await environment.test(choice(tool, [...VERIFIABLE, "docker"] satisfies Testable[], "Ferramenta"));
+        else if (action === "install") {
+          const chosen = choice(kind, INSTALL_KINDS, "Pedido"), named = text(tool, "Ferramenta", 40);
+          try { environment.install(named, chosen); } catch (e) { throw e instanceof Interrupted ? e : new HttpError(409, (e as Error).message); }
+        }
         else {
           if (runs.list().some(r => runs.isWorking(r.id))) throw new HttpError(409, "Há um agente trabalhando. Espere ele terminar para verificar.");
           environment.verify(choice(tool, VERIFIABLE, "Ferramenta"));
@@ -292,7 +297,7 @@ export async function startServer(options: ServerOptions = {}) {
           if (req.method !== "GET") throw new HttpError(405, "Método não permitido.");
           let bytes: Buffer;
           try { bytes = assets.get(asset[0]) ?? readFileSync(path.join(assetsDir, asset[0])); assets.set(asset[0], bytes); } catch { throw new HttpError(503, "A tela ainda não foi montada. Feche o Primorion, rode npm run preparar e depois npm start."); }
-          if (asset[0] === "index.html") bytes = Buffer.from(bytes.toString("utf8").replace("__HARNESS_TOKEN__", token).replace("__HARNESS_THEME__", catalog.settings().theme ?? "system"));
+          if (asset[0] === "index.html") bytes = Buffer.from(bytes.toString("utf8").replace("__HARNESS_TOKEN__", token).replace("__HARNESS_THEME__", catalog.settings().theme ?? "system").replace("__HARNESS_ENFEITE__", sceneOf(catalog.settings(), "abertura", new Date(clock()))).replace("__HARNESS_EPOCA__", seasonOf(new Date(clock()))?.id ?? "").replace("__HARNESS_MOVER__", motionOf(catalog.settings())));
           res.writeHead(200, { "Content-Type": `${asset[1]}; charset=utf-8` });
           return void res.end(bytes);
         }
@@ -357,7 +362,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const program = process.argv.includes("--programa"), port = process.argv.slice(2).find(a => /^\d+$/.test(a));
   // The program that listens may be gone, for instance closed by the installer. That must not stop the server from ending well.
   process.stdout.on("error", () => {});
-  const look = (s: Record<string, string>) => tell({ estado: "ajustes", tema: s.theme ?? "system", abrir: s.opening ?? "window" });
+  const look = (s: Record<string, string>) => tell({ estado: "ajustes", tema: s.theme ?? "system", abrir: s.opening ?? "window", barra: s.titleBar ?? "primorion", cena: scenesOf(s), mover: motionOf(s) });
   const tell = (message: Record<string, string>) => { if (program) process.stdout.write(`${JSON.stringify(message)}\n`); };
   (async () => {
     if (bringFormerData() && !program) console.log(`\nSeus dados foram copiados para ${path.dirname(operationalDatabasePath())}.\nOs originais continuam na pasta data.`);

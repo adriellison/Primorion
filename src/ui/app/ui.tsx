@@ -100,9 +100,13 @@ export function Checks({ label, options, value, onChange, empty }: { label: stri
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const [closing, setClosing] = useState(false);
   useEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} className={wide ? "wide" : ""} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose(); }}>
-    <header className="card-head"><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Fechar" onClick={onClose}>✕</button></header>{children}</dialog>;
+  // It leaves as it came. The parent takes it away after that.
+  const later = useRef(onClose); later.current = onClose;
+  useEffect(() => { if (!closing) return; const timer = setTimeout(() => { setClosing(false); later.current(); }, document.documentElement.hasAttribute("data-still") ? 0 : 130); return () => clearTimeout(timer); }, [closing]);
+  return <dialog ref={ref} className={`${wide ? "wide" : ""} ${closing ? "closing" : ""}`} aria-labelledby={id} onCancel={e => { e.preventDefault(); setClosing(true); }}>
+    <header className="card-head"><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Fechar" onClick={() => setClosing(true)}>✕</button></header>{children}</dialog>;
 }
 /** A confirmation that records why the operator decided. */
 export function ReasonDialog({ title, body, label, confirm, danger, onClose, onConfirm }: { title: string; body: ReactNode; label: string; confirm: string; danger?: boolean; onClose: () => void; onConfirm: (reason: string) => Promise<boolean> }) {

@@ -1,0 +1,46 @@
+/* Motion of the whole program. Short (up to 260 ms), only when something changed, and off for whoever asked for less motion. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --quick: .14s; --calm: .24s; interpolate-size: allow-keywords; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.progress { height: 6px; width: 100%; border-radius: 4px; background: color-mix(in srgb, var(--brand) 16%, transparent); overflow: hidden; position: relative; } .progress i { display: block; height: 100%; border-radius: 4px; background: var(--brand); position: relative; overflow: hidden; } .progress.ok i { background: var(--ok); } .progress.bad i { background: var(--bad); } .progress.going-on i { width: 100%; opacity: .55; }
+.spinner { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 22%, transparent); border-top-color: currentColor; color: var(--brand); box-sizing: border-box; } button .spinner { color: inherit; width: 14px; height: 14px; }
+.skeleton { display: grid; gap: 12px; width: 100%; } .skeleton i { display: block; height: 14px; width: var(--w); border-radius: 6px; background: var(--idle-bg); } .skeleton.items i { height: 62px; width: 100%; border-radius: 10px; } .skeleton.tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; } .skeleton.tiles i { height: 150px; width: 100%; border-radius: 10px; }
+.done-mark { width: 18px; height: 18px; flex: none; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke: var(--ok); } .done-mark.big { width: 56px; height: 56px; stroke-width: 1.500; }
+.step-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .step-line { display: flex; gap: 11px; align-items: flex-start; } .step-line > :first-child { margin-top: 2px; } .step-line > div { min-width: 0; flex: 1; display: grid; gap: 3px; } .step-line.next { color: var(--muted); } .step-dot { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--edge); box-sizing: border-box; } .step-line.bad .step-dot { border-color: var(--bad); background: var(--bad); }
+.top-bar { position: fixed; inset: 0 0 auto; height: 3px; z-index: 40; pointer-events: none; background: color-mix(in srgb, var(--brand) 18%, transparent); overflow: hidden; } .top-bar i { display: block; height: 100%; width: 40%; background: var(--brand); border-radius: 3px; }
+.opening.leaving { z-index: 60; pointer-events: none; visibility: hidden; }
+
+@media all {
+  /* Pages, groups and boxes that arrive. */
+  .arrive { animation: arrive var(--calm) var(--ease) backwards; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes appear { from { opacity: 0; } }
+  .nova .sub, .part-body, .fold > :not(.card-head), .kit-more, .kit-work { transition: opacity var(--calm) var(--ease), translate var(--calm) var(--ease); }
+  @starting-style { .nova .sub, .part-body, .fold > :not(.card-head), .kit-more, .kit-work { opacity: 0; translate: 0 -5px; } }
+  .nova .sub { overflow: clip; transition: height var(--calm) var(--ease), opacity var(--calm) var(--ease); height: auto; } @starting-style { .nova .sub { height: 0; opacity: 0; } }
+  .shelf > *, .tiles > *, .pair-grid > *, .rows > .item, .lines > li, .setup-list > li, .kit > li { animation: arrive .26s var(--ease) backwards; } :is(.shelf, .tiles, .pair-grid, .rows, .lines, .setup-list, .kit) > :nth-child(2) { animation-delay: 30ms; } :is(.shelf, .tiles, .pair-grid, .rows, .lines, .setup-list, .kit) > :nth-child(3) { animation-delay: 60ms; } :is(.shelf, .tiles, .pair-grid, .rows, .lines, .setup-list, .kit) > :nth-child(4) { animation-delay: 90ms; } :is(.shelf, .tiles, .pair-grid, .rows, .lines, .setup-list, .kit) > :nth-child(5) { animation-delay: 120ms; } :is(.shelf, .tiles, .pair-grid, .rows, .lines, .setup-list, .kit) > :nth-child(n + 6) { animation-delay: 150ms; }
+  details::details-content { height: 0; overflow: clip; transition: height var(--calm) var(--ease), content-visibility var(--calm) allow-discrete; } details[open]::details-content { height: auto; }
+  /* Windows and notices. */
+  dialog[open] { transition: opacity var(--calm) var(--ease), transform var(--calm) var(--ease); } dialog[open]::backdrop { transition: background-color var(--calm); } @starting-style { dialog[open] { opacity: 0; transform: translateY(12px) scale(.985); } dialog[open]::backdrop { background-color: transparent; } }
+  dialog.closing { opacity: 0; transform: translateY(6px) scale(.99); transition-duration: var(--quick); } dialog.closing::backdrop { background-color: transparent; transition-duration: var(--quick); }
+  .toast, .update-pop { animation: from-corner .26s var(--ease) backwards; } @keyframes from-corner { from { opacity: 0; transform: translateY(14px); } } .update-pop { animation-name: from-top; } @keyframes from-top { from { opacity: 0; transform: translateY(-12px); } } .notice { animation: appear var(--calm) var(--ease); }
+  /* What answers to the pointer. */
+  .nova button, .nova a, .nova .card, .nova .item, .nova .mini, .setup button, .setup label, .nova select, .nova input, .nova textarea { transition: background-color var(--quick), border-color var(--quick), color var(--quick), box-shadow var(--quick), filter var(--quick), transform var(--quick) var(--ease), opacity var(--quick); }
+  :is(.primary, .secondary, .danger, .stop-all):active:enabled { transform: scale(.975); } .nova .card.offer:hover, .nova .project:hover, .nova button.mini:hover, .nova .tile:hover { transform: translateY(-2px); box-shadow: 0 6px 18px #0f172a14; } .nova aside nav button > .ico:last-child, .kit-head .ico:last-child { transition: transform var(--calm) var(--ease); }
+  .ask { transition: border-color var(--quick), box-shadow var(--calm); } .ask:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 14%, transparent); }
+  /* Waiting. */
+  .progress i { transition: width .6s var(--ease); } .progress:not(.ok, .bad) i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #ffffff73, transparent); animation: shine 1.600s linear infinite; } @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .progress.going-on i { width: 42%; opacity: 1; animation: travel 1.500s cubic-bezier(.45, .05, .35, 1) infinite; } .top-bar i { animation: travel 1.200s cubic-bezier(.45, .05, .35, 1) infinite; } @keyframes travel { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .top-bar { animation: appear .2s .18s backwards; } .spinner { animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } }
+  .skeleton { animation: appear .2s .18s backwards; } .skeleton i { background: linear-gradient(90deg, var(--idle-bg) 30%, color-mix(in srgb, var(--idle-bg) 45%, var(--card)) 50%, var(--idle-bg) 70%) 0 0 / 300% 100%; animation: pass 1.500s linear infinite; } @keyframes pass { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  /* What was measured grows once, when it shows up. */
+  .fill i, .meter i { transition: width .5s var(--ease); animation: grow-side .5s var(--ease) backwards; transform-origin: left; } @keyframes grow-side { from { transform: scaleX(0); } } .columns i { animation: grow-up .5s var(--ease) backwards; transform-origin: bottom; } @keyframes grow-up { from { transform: scaleY(0); } }
+  .done-mark circle { stroke-dasharray: 63; animation: draw .4s var(--ease) backwards; } .done-mark path { stroke-dasharray: 16; animation: draw .28s .22s var(--ease) backwards; } @keyframes draw { from { stroke-dashoffset: 63; } }
+  /* The step that is running, and the way already done. */
+  .nova .steps li:has(.badge.info)::before { animation: ring 1.800s ease-out infinite; } @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent); } to { box-shadow: 0 0 0 9px transparent; } } .nova .steps li::before { transition: background-color var(--calm), border-color var(--calm); }
+  .opening.leaving { visibility: visible; animation: leave .3s var(--ease) forwards; } @keyframes leave { to { opacity: 0; visibility: hidden; } }
+  .setup-page.forward { animation: from-right .28s var(--ease) backwards; } .setup-page.back { animation: from-left .28s var(--ease) backwards; } @keyframes from-right { from { opacity: 0; transform: translateX(26px); } } @keyframes from-left { from { opacity: 0; transform: translateX(-26px); } }
+  .way i { transition: transform .4s var(--ease); } .way b { transition: background-color var(--calm), border-color var(--calm), color var(--calm); }
+}
+/* Nothing moves: Windows asked for it, or the person chose it in Aparência. What only says “working” stays visible. */
+:root[data-still] :is(*, *::before, *::after), :root[data-still] ::details-content, :root[data-still] ::backdrop { animation: none !important; transition: none !important; }
+:root[data-still] .opening.leaving { display: none; } :root[data-still] .progress.going-on i { width: 100%; opacity: .55; } :root[data-still] .top-bar i { width: 100%; }

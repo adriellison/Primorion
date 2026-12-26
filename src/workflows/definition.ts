@@ -100,7 +100,7 @@ export function validateWorkflow(workflow: Workflow, agentIds: ReadonlySet<strin
     return found;
   };
   if (workflow.nodes.some(n => cyclic(n.id))) add(null, "Há um ciclo sem nó de retry; a repetição precisa ter limite.");
-  if (!activeWorkflow(workflow).nodes.some(n => n.kind === "agent")) add(null, "Deixe ao menos uma etapa de agente ligada.");
+  if (!activeWorkflow(workflow).nodes.some(n => n.kind === "agent")) add(null, "Deixe ao menos um componente de agente ligado.");
   const authors = new Set(workflow.nodes.filter(n => n.kind === "agent").map(n => n.agentId));
   for (const node of workflow.nodes) {
     if (node.kind === "review" && authors.has(node.agentId)) add(node.id, "O revisor não pode ser o mesmo agente que executa.");

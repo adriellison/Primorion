@@ -17,4 +17,5 @@ nav[hidden], nav a[hidden], .barra[hidden] { display: none; }
 nav a { padding: 9px 16px; border-radius: 8px; color: var(--tinta); text-decoration: none; font-weight: 600; }
 nav a.principal { background: var(--marca); color: #fff; }
 nav a:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; } .barra:not(.medida)::after { width: 100%; background: var(--marca); opacity: .6; } }
+:root[data-mover="still"] :is(*, *::after) { animation: none !important; } :root[data-mover="still"] .barra:not(.medida)::after { width: 100%; background: var(--marca); opacity: .6; }
+.janela { position: fixed; inset: 0 0 auto; height: 42px; display: flex; user-select: none; } .janela[hidden] { display: none; } .janela span { flex: 1; } .janela button { width: 46px; border: 0; background: none; color: var(--tinta); display: grid; place-items: center; } .janela button:hover { background: color-mix(in srgb, var(--tinta) 10%, transparent); } .janela .fechar:hover { background: #c42b1c; color: #fff; } .janela svg { width: 11px; height: 11px; fill: none; stroke: currentColor; }

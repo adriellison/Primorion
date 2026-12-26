@@ -62,7 +62,7 @@ test("as a program: the tray stops the agents and lets them work, and hears when
   await until("parado");
   await fetch(`${said.endereco}/api/settings`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ opening: "browser", theme: "dark" }) });
   await until("ajustes");
-  assert.deepEqual(told.at(-1), { estado: "ajustes", tema: "dark", abrir: "browser" });
+  assert.deepEqual(told.at(-1), { estado: "ajustes", tema: "dark", abrir: "browser", barra: "primorion", cena: "on-on-on-on", mover: "on" });
   child.stdin.write("desligar\n");
   await ended;
   assert.deepEqual(told.map(m => m.estado), ["ajustes", "aberto", "trabalhando", "parado", "trabalhando", "parado", "ajustes", "encerrando", "encerrando"]);

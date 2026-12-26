@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { isLive, projectName, useApp } from "../ui.tsx";
-import type { RunSummary } from "../api.ts";
+import { api, type RunSummary } from "../api.ts";
 import { NewRun } from "../runs.tsx";
 import { ago, doing, Mark, situation, waitOf } from "./common.tsx";
 import { Icon } from "./icons.tsx";
 
 export function Home() {
-  const { state, go } = useApp();
+  const { state, go, act } = useApp();
   const projects = state.projects.filter(p => !p.archived);
   const [text, setText] = useState("");
   const [projectId, setProject] = useState(() => state.runs.find(r => projects.some(p => p.id === r.projectId))?.projectId ?? projects[0]?.id ?? "");
@@ -14,12 +14,13 @@ export function Home() {
   const waiting = state.runs.filter(waitOf).sort((a, b) => Number(a.waits === "start") - Number(b.waits === "start")), working = state.runs.filter(r => isLive(r) && !waitOf(r));
   const owner = (run: RunSummary) => state.projects.find(p => p.id === run.projectId) ?? { id: run.projectId, name: projectName(state.projects, run.projectId) };
   const said = text.trim(), title = said.split("\n")[0]!.slice(0, 80);
-  if (!projects.length) return <div className="home"><h1>Vamos começar?</h1><p className="lead">Escolha a pasta de um software seu. O Primorion lê a apresentação do projeto e monta uma equipe de agentes. Nada na pasta muda sem você aprovar.</p>
-    <button className="primary" onClick={() => go("projetos/novo")}>Cadastrar o primeiro projeto</button></div>;
+  const remind = state.settings.setup === "depois" && !state.real.ready && <div className="remind" role="status"><Icon name="alert" /><div className="grow"><b>Falta ativar uma IA</b><small>Você pode olhar tudo e simular. Para trabalhar nos projetos, ative uma.</small></div><button className="primary" onClick={() => go("comecar/ia")}>Continuar a configuração</button><button className="icon" aria-label="Fechar o lembrete" onClick={() => void act(() => api("settings", { setup: "feita" }))}>✕</button></div>;
+  if (!projects.length) return <>{remind}<div className="home"><h1>Vamos começar?</h1><p className="lead">Escolha a pasta de um software seu. O Primorion lê a apresentação do projeto e monta uma equipe de agentes. Nada na pasta muda sem você aprovar.</p>
+    <button className="primary" onClick={() => go("projetos/novo")}>Cadastrar o primeiro projeto</button></div></>;
   const recent = projects.map(p => ({ p, s: situation(state, p.id), at: Math.max(0, ...state.runs.filter(r => r.projectId === p.id).map(r => r.finishedAt ?? r.startedAt ?? r.createdAt)) })).sort((a, b) => b.at - a.at).slice(0, 4);
   const line = (run: RunSummary, text: string, button: string, going = false) => <article key={run.id} className="item">{going ? <i className="pulse" aria-hidden="true" /> : <Mark project={owner(run)} />}<div className="grow"><b>{owner(run).name} · {run.title}</b><small>{text}</small></div>
     <button className="secondary" onClick={() => go(`execucoes/${run.id}`)} aria-label={`${button}: ${run.title}`}>{button}<Icon name="leave" /></button></article>;
-  return <><div className="start">
+  return <>{remind}<div className="start">
     <section className="card hero"><h1>O que vamos fazer hoje?</h1>
     <form className="ask" onSubmit={e => { e.preventDefault(); if (said) setCreating(true); }}>
       <select aria-label="Projeto" value={projectId} onChange={e => setProject(e.target.value)}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
